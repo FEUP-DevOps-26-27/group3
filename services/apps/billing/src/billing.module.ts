@@ -15,7 +15,6 @@ import { BillingService } from './billing.service';
     }),
   ],
   controllers: [BillingController],
-  providers: [BillingService]
+  providers: [BillingService],
 })
-
 export class BillingModule {}

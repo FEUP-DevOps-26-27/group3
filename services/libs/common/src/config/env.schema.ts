@@ -5,28 +5,27 @@ import { z } from 'zod';
  * with its own defaults and passes it to the `validateEnv`
  */
 export const baseEnvSchema = z.object({
-    NODE_ENV: z
-        .enum(['development', 'test', 'production'])
-        .default('development'),
-    SERVICE_NAME: z.string().min(1),
-    PORT: z.coerce.number().int().positive(),
-    LOG_LEVEL: z
-        .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-        .default('info'),
-    DATABASE_URL: z
-        .string()
-        .url()
-        .refine(
-            (url) => url.startsWith('postgresql://') || url.startsWith('postgres://'),
-            { message: 'must be a PostgreSQL connection string'},
-        ),
-    RABBITMQ_URL: z
-        .string()
-        .url()
-        .refine(
-            (url) => url.startsWith('amqp://') || url.startsWith('amqps://'),
-            { message: 'must be an AMQP connection'},
-        ),
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
+  SERVICE_NAME: z.string().min(1),
+  PORT: z.coerce.number().int().positive(),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
+  DATABASE_URL: z
+    .string()
+    .url()
+    .refine(
+      (url) => url.startsWith('postgresql://') || url.startsWith('postgres://'),
+      { message: 'must be a PostgreSQL connection string' },
+    ),
+  RABBITMQ_URL: z
+    .string()
+    .url()
+    .refine((url) => url.startsWith('amqp://') || url.startsWith('amqps://'), {
+      message: 'must be an AMQP connection',
+    }),
 });
 
 export type BaseEnv = z.infer<typeof baseEnvSchema>;
@@ -36,14 +35,14 @@ export type BaseEnv = z.infer<typeof baseEnvSchema>;
  * listing evert invalid variable, instead of failing later on first use.
  */
 export function validateEnv<T extends z.ZodType>(schema: T) {
-    return (config: Record<string, unknown>): z.infer<T> => {
-        const result = schema.safeParse(config);
-        if (!result.success) {
-            const problems = result.error.issues
-                .map((issue) => ` -${issue.path.join('.')}:${issue.message}`)
-                .join(`\n`);
-            throw new Error(`Invalid environment variables:\n${problems}`);
-        }
-        return result.data;
+  return (config: Record<string, unknown>): z.infer<T> => {
+    const result = schema.safeParse(config);
+    if (!result.success) {
+      const problems = result.error.issues
+        .map((issue) => ` -${issue.path.join('.')}:${issue.message}`)
+        .join(`\n`);
+      throw new Error(`Invalid environment variables:\n${problems}`);
     }
+    return result.data;
+  };
 }
