@@ -1,9 +1,19 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { validateEnv } from '@app/common';
+import { envSchema } from './config/env';
 import { TicketingController } from './ticketing.controller';
 import { TicketingService } from './ticketing.service';
 
 @Module({
-  imports: [],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      envFilePath: 'apps/ticketing/.env',
+      validate: validateEnv(envSchema),
+    }),
+  ],
   controllers: [TicketingController],
   providers: [TicketingService],
 })
