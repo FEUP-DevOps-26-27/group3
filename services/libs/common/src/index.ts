@@ -1,2 +1,3 @@
-export * from './common.module';
-export * from './common.service';
+// Shared infrastructure for both services (outbox, auth guard, error filter,
+// health checks, logging). Export new modules from here.
+export {};
