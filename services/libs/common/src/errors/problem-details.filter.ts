@@ -9,7 +9,6 @@ import {
 import { STATUS_CODES } from 'http';
 import type { Request, Response } from 'express';
 import { ProblemException } from './problem.exception';
-import { HttpAdapterHost } from '@nestjs/core';
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 
