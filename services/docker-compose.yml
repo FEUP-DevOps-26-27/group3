@@ -1,5 +1,8 @@
+name: g3-tickets-and-billing
+
 services:
   ticketing:
+    container_name: ticketing-service
     build:
       context: .
       dockerfile: apps/ticketing/Dockerfile
@@ -9,8 +12,16 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8081
+      DATABASE_URL: postgresql://ticketing:ticketing@ticketing-db:5432/ticketing
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      ticketing-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   billing:
+    container_name: billing-service
     build:
       context: .
       dockerfile: apps/billing/Dockerfile
@@ -20,8 +31,66 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8082
+      DATABASE_URL: postgresql://billing:billing@billing-db:5432/billing
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      billing-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ticketing-db:
+    container_name: ticketing-db
+    image: postgres:19.0-alpine
+    ports:
+      - '5433:5432'
+    environment:
+      POSTGRES_USER: ticketing
+      POSTGRES_PASSWORD: ticketing
+      POSTGRES_DB: ticketing
+    volumes:
+      - ticketing-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'ticketing', '-d', 'ticketing']
+      interval: 5s
+      retries: 10
+
+  billing-db:
+    container_name: billing-db
+    image: postgres:19.0-alpine
+    ports:
+      - '5434:5432'
+    environment:
+      POSTGRES_USER: billing
+      POSTGRES_PASSWORD: billing
+      POSTGRES_DB: billing
+    volumes:
+      - billing-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'billing', '-d', 'billing']
+      interval: 5s
+      retries: 10
+
+  # Local stand-in: the shared broker is run by Group 4
+  rabbitmq:
+    container_name: rabbitmq
+    image: rabbitmq:4.4.1-management-alpine
+    hostname: rabbitmq
+    ports:
+      - '5672:5672'
+      - '15672:15672' # management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 10s
+      retries: 10
 
   prometheus:
+    container_name: prometheus
     image: prom/prometheus:v3.15.1
     ports:
       - '9090:9090'
@@ -33,9 +102,10 @@ services:
       - billing
 
   grafana:
+    container_name: grafana
     image: grafana/grafana:13.3.3
     ports:
-      - '3030:3000'
+      - '3000:3000'
     volumes:
       - grafana-data:/var/lib/grafana
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -43,5 +113,8 @@ services:
       - prometheus
 
 volumes:
+  ticketing-db-data:
+  billing-db-data:
+  rabbitmq-data:
   prometheus-data:
   grafana-data:
