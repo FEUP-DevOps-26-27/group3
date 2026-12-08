@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { LoggingModule, validateEnv } from '@app/common';
 import { envSchema } from './config/env';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
+import { HealthModule, LoggingModule, validateEnv } from '@app/common';
 
 @Module({
   imports: [
@@ -14,6 +14,7 @@ import { BillingService } from './billing.service';
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
+    HealthModule.forRoot(),
   ],
   controllers: [BillingController],
   providers: [BillingService],
