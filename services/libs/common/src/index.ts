@@ -6,3 +6,4 @@ export * from './health/health.module';
 export * from './health/readiness-check';
 export * from './logging/correlation-id';
 export * from './logging/logging.module';
+export * from './metrics/metrics.module';
