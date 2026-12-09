@@ -6,5 +6,8 @@ export * from './health/health.module';
 export * from './health/readiness-check';
 export * from './logging/correlation-id';
 export * from './logging/logging.module';
+export * from './messaging/messages';
+export * from './messaging/messaging.module';
+export * from './messaging/messaging.service';
 export * from './metrics/metrics.module';
 export * from './openapi/setup-openapi';
