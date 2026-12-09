@@ -24,7 +24,7 @@ import { TicketingService } from './ticketing.service';
     LoggingModule,
     MessagingModule.forRoot({
       exchange: Exchanges.TICKETING,
-      queue: 'ticketing',
+      readsFrom: [Exchanges.BILLING, Exchanges.EVENTS],
     }),
     HealthModule.forRoot({ checks: [BrokerReadinessCheck] }),
     MetricsModule,

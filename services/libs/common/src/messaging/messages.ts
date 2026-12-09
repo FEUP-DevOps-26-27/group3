@@ -1,4 +1,5 @@
-import { SetMetadata } from '@nestjs/common';
+import type { ConsumeMessage } from 'amqplib';
+import { CORRELATION_ID_HEADER } from '../logging/correlation-id';
 
 /**
  * Exchanges we publish on or read from (design doc, section 4.3). Each
@@ -29,7 +30,27 @@ export interface Envelope<T = unknown> {
   payload: T;
 }
 
-/** What a handler gets besides the payload. */
+/** Thrown for a body that can never be handled, so it is dead-lettered at once. */
+export class InvalidMessageError extends Error {}
+
+/**
+ * Reads the envelope of a message. A JSON object without `payload` (from a
+ * group that does not wrap its messages) is taken as the payload itself.
+ */
+export function readEnvelope(content: Buffer): Partial<Envelope> {
+  let body: unknown;
+  try {
+    body = JSON.parse(content.toString('utf8'));
+  } catch {
+    throw new InvalidMessageError('Message is not valid JSON');
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new InvalidMessageError('Message is not a JSON object');
+  }
+  return 'payload' in body ? (body as Partial<Envelope>) : { payload: body };
+}
+
+/** What a handler may want to know besides the payload. */
 export interface MessageContext {
   /** The message type, which is also its routing key, e.g. `PaymentAuthorised` */
   type: string;
@@ -44,26 +65,47 @@ export interface MessageContext {
   attempt: number;
 }
 
-export type MessageHandlerFn = (
-  payload: unknown,
-  context: MessageContext,
-) => unknown;
-
-export interface MessageSubscription {
-  exchange: string;
-  type: string;
-}
-
-export const ON_MESSAGE = Symbol('ON_MESSAGE');
-
 /**
- * Marks a provider method as the handler of one message type. The service's
- * queue is bound to `exchange` with `type` as routing key on startup.
- * Handlers must be idempotent (NFR-4): a message can be delivered twice.
+ * Builds the context of a delivery. Handlers get the raw message as their
+ * second argument:
  *
  * @example
- * @OnMessage(Exchanges.BILLING, 'PaymentAuthorised')
- * handlePaymentAuthorised(payload: PaymentAuthorised, ctx: MessageContext) {}
+ * handle(payload: PaymentAuthorised, message: ConsumeMessage) {
+ *   const { messageId, correlationId } = messageContext(message);
+ * }
  */
-export const OnMessage = (exchange: string, type: string) =>
-  SetMetadata<symbol, MessageSubscription>(ON_MESSAGE, { exchange, type });
+export function messageContext(message: ConsumeMessage): MessageContext {
+  let envelope: Partial<Envelope> = {};
+  try {
+    envelope = readEnvelope(message.content);
+  } catch {
+    // Context still useful for logging a message that cannot be read.
+  }
+  const correlationId: unknown =
+    message.properties.headers?.[CORRELATION_ID_HEADER];
+  return {
+    type: message.fields.routingKey,
+    exchange: message.fields.exchange,
+    messageId:
+      envelope.messageId ??
+      (message.properties.messageId as string | undefined),
+    occurredAt: envelope.occurredAt,
+    schemaVersion: envelope.schemaVersion,
+    correlationId:
+      typeof correlationId === 'string' ? correlationId : undefined,
+    attempt: earlierDeliveries(message) + 1,
+  };
+}
+
+/**
+ * Quorum queues count the earlier deliveries of a message: RabbitMQ 4 puts
+ * the requeues in `x-acquired-count` and the failed deliveries (e.g. the
+ * consumer died) in `x-delivery-count`.
+ */
+function earlierDeliveries(message: ConsumeMessage): number {
+  const headers = message.properties.headers ?? {};
+  return Math.max(
+    Number(headers['x-acquired-count'] ?? 0),
+    Number(headers['x-delivery-count'] ?? 0),
+  );
+}

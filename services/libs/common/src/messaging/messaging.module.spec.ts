@@ -23,7 +23,7 @@ describe('MessagingModule', () => {
             }),
           ],
         }),
-        MessagingModule.forRoot({ exchange: 'test.events', queue: 'test' }),
+        MessagingModule.forRoot({ exchange: 'test.events' }),
         HealthModule.forRoot({ checks: [BrokerReadinessCheck] }),
       ],
     }).compile();

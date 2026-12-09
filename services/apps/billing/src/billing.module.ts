@@ -22,7 +22,10 @@ import {
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
-    MessagingModule.forRoot({ exchange: Exchanges.BILLING, queue: 'billing' }),
+    MessagingModule.forRoot({
+      exchange: Exchanges.BILLING,
+      readsFrom: [Exchanges.TICKETING, Exchanges.PLACES],
+    }),
     HealthModule.forRoot({ checks: [BrokerReadinessCheck] }),
     MetricsModule,
   ],
