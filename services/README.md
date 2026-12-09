@@ -18,6 +18,7 @@ Node.js 20 or later.
 
 ```bash
 npm install
+npm run prisma:generate      # Prisma Client of both services
 
 npm run start:ticketing      # ticketing in watch mode
 npm run start:billing        # billing in watch mode
@@ -31,3 +32,17 @@ npm run lint                 # oxlint
 ```
 
 Each service reads its port from `PORT`.
+
+## Database
+
+Each service has its own PostgreSQL database and Prisma schema, in `apps/<service>/prisma/`. The Prisma CLI reads `DATABASE_URL` from the environment or from the service's `.env`.
+
+```bash
+docker compose up -d ticketing-db billing-db
+
+npm run prisma:deploy                      # apply pending migrations to both databases
+npm run prisma:migrate:ticketing -- --name <change>   # after editing the ticketing schema
+npm run prisma:migrate:billing -- --name <change>     # after editing the billing schema
+```
+
+In Docker, each service applies its pending migrations when it starts.
