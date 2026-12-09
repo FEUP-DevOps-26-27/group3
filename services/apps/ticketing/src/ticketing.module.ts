@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import {
+  DatabaseCheck,
   HealthModule,
   LoggingModule,
   MetricsModule,
   validateEnv,
 } from '@app/common';
 import { envSchema } from './config/env';
+import { DatabaseModule } from './database/database.module';
 import { TicketingController } from './ticketing.controller';
 import { TicketingService } from './ticketing.service';
 
@@ -19,7 +21,8 @@ import { TicketingService } from './ticketing.service';
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
-    HealthModule.forRoot(),
+    DatabaseModule,
+    HealthModule.forRoot({ checks: [DatabaseCheck] }),
     MetricsModule,
   ],
   controllers: [TicketingController],
