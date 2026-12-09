@@ -4,8 +4,11 @@ import { envSchema } from './config/env';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
 import {
+  BrokerReadinessCheck,
+  Exchanges,
   HealthModule,
   LoggingModule,
+  MessagingModule,
   MetricsModule,
   validateEnv,
 } from '@app/common';
@@ -19,7 +22,8 @@ import {
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
-    HealthModule.forRoot(),
+    MessagingModule.forRoot({ exchange: Exchanges.BILLING, queue: 'billing' }),
+    HealthModule.forRoot({ checks: [BrokerReadinessCheck] }),
     MetricsModule,
   ],
   controllers: [BillingController],

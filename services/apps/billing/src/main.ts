@@ -7,6 +7,7 @@ import { ProblemDetailsFilter, setupOpenApi } from '@app/common';
 async function bootstrap() {
   const app = await NestFactory.create(BillingModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
+  app.enableShutdownHooks();
   app.useGlobalFilters(new ProblemDetailsFilter());
   setupOpenApi(app);
   const port = app.get(ConfigService).getOrThrow<number>('PORT');

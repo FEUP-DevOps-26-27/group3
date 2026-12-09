@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import {
+  BrokerReadinessCheck,
+  Exchanges,
   HealthModule,
   LoggingModule,
+  MessagingModule,
   MetricsModule,
   validateEnv,
 } from '@app/common';
@@ -19,7 +22,11 @@ import { TicketingService } from './ticketing.service';
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
-    HealthModule.forRoot(),
+    MessagingModule.forRoot({
+      exchange: Exchanges.TICKETING,
+      queue: 'ticketing',
+    }),
+    HealthModule.forRoot({ checks: [BrokerReadinessCheck] }),
     MetricsModule,
   ],
   controllers: [TicketingController],
