@@ -38,6 +38,7 @@ jobs:
           cache: npm
           cache-dependency-path: services/package-lock.json
       - run: npm ci
+      - run: npm run prisma:generate
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
@@ -49,6 +50,46 @@ jobs:
           npm run openapi:export
           git diff --exit-code -- apps/*/openapi.json \
             || (echo "::error::Run 'npm run openapi:export' and commit the result." && exit 1)
+
+  migrations:
+    name: Migrations (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [ticketing, billing]
+    services:
+      postgres:
+        image: postgres:19.0-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      PRISMA_CONFIG: apps/${{ matrix.service }}/prisma.config.ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - run: npm ci
+      - name: Apply migrations
+        run: npx prisma migrate deploy --config "$PRISMA_CONFIG"
+      - name: Migrations match the schema
+        run: |
+          npx prisma migrate diff --config "$PRISMA_CONFIG" \
+            --from-config-datasource \
+            --to-schema apps/${{ matrix.service }}/prisma/schema.prisma \
+            --exit-code \
+            || (echo "::error::Run 'npm run prisma:migrate:${{ matrix.service }}' and commit the migration." && exit 1)
 
   docker:
     name: Docker image (${{ matrix.service }})

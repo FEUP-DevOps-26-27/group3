@@ -4,6 +4,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Prisma Client, made by `npm run prisma:generate`
+apps/*/src/generated/
+
 # logs
 *.log
 

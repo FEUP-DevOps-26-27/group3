@@ -1,5 +1,6 @@
 // Shared infrastructure for both services.
 export * from './config/env.schema';
+export * from './database/database.check';
 export * from './errors/problem.exception';
 export * from './errors/problem-details.filter';
 export * from './health/health.module';

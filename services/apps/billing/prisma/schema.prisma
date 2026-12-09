@@ -1,0 +1,174 @@
+// Billing's own database (section 3.3 of the design report).
+// Invoices, credit notes and refunds are append-only (NFR-7).
+// Ids from other services (reservations, tickets, bookings, users) are plain strings.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  moduleFormat           = "cjs"
+  importFileExtension    = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ReservationCopyStatus {
+  HELD
+  ENDED
+
+  @@map("reservation_copy_status")
+}
+
+enum PaymentPurpose {
+  TICKETS
+  VENUE_RENTAL
+
+  @@map("payment_purpose")
+}
+
+enum PaymentStatus {
+  AUTHORISED
+  CAPTURED
+  RELEASED
+  FAILED
+
+  @@map("payment_status")
+}
+
+enum InvoiceType {
+  INVOICE
+  CREDIT_NOTE
+
+  @@map("invoice_type")
+}
+
+enum VenueChargeStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+  REPLACED
+
+  @@map("venue_charge_status")
+}
+
+/// What Billing knows about a Ticketing reservation, from its messages.
+model ReservationCopy {
+  reservationId String                @id @map("reservation_id")
+  holderUserId  String                @map("holder_user_id")
+  total         Decimal               @db.Decimal(12, 2)
+  expiresAt     DateTime              @map("expires_at") @db.Timestamptz(3)
+  status        ReservationCopyStatus @default(HELD)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("reservation_copy")
+}
+
+/// For a reservation (TICKETS) or a venue charge (VENUE_RENTAL).
+/// The amount never changes; what was refunded is the sum of its refunds (NFR-7).
+model Payment {
+  paymentId         String         @id @default(uuid()) @map("payment_id") @db.Uuid
+  purpose           PaymentPurpose
+  reservationId     String?        @map("reservation_id")
+  chargeId          String?        @map("charge_id") @db.Uuid
+  userId            String         @map("user_id")
+  amount            Decimal        @db.Decimal(12, 2)
+  status            PaymentStatus
+  /// Same key, same payment (FR-11).
+  idempotencyKey    String         @unique @map("idempotency_key")
+  providerReference String?        @map("provider_reference")
+  /// { name, taxNumber?, address } (FR-8).
+  billingDetails    Json           @map("billing_details")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  charge  VenueCharge? @relation(fields: [chargeId], references: [chargeId], onDelete: Restrict)
+  refunds Refund[]
+  invoice Invoice?
+
+  @@index([userId])
+  @@index([reservationId])
+  @@index([chargeId])
+  @@index([status])
+  @@map("payment")
+}
+
+/// One refund per ticket (NFR-4).
+model Refund {
+  refundId          String   @id @default(uuid()) @map("refund_id") @db.Uuid
+  paymentId         String   @map("payment_id") @db.Uuid
+  ticketId          String   @unique @map("ticket_id")
+  amount            Decimal  @db.Decimal(12, 2)
+  providerReference String?  @map("provider_reference")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment    Payment  @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
+  creditNote Invoice?
+
+  @@index([paymentId])
+  @@map("refund")
+}
+
+/// An INVOICE belongs to a payment; a CREDIT_NOTE to a refund and the invoice it corrects (FR-18).
+model Invoice {
+  invoiceId      String         @id @default(uuid()) @map("invoice_id") @db.Uuid
+  number         String         @unique
+  type           InvoiceType
+  purpose        PaymentPurpose
+  userId         String         @map("user_id")
+  paymentId      String?        @unique @map("payment_id") @db.Uuid
+  refundId       String?        @unique @map("refund_id") @db.Uuid
+  relatesToId    String?        @map("relates_to_id") @db.Uuid
+  billingDetails Json           @map("billing_details")
+  total          Decimal        @db.Decimal(12, 2)
+  issuedAt       DateTime       @default(now()) @map("issued_at") @db.Timestamptz(3)
+
+  payment     Payment?  @relation(fields: [paymentId], references: [paymentId], onDelete: Restrict)
+  refund      Refund?   @relation(fields: [refundId], references: [refundId], onDelete: Restrict)
+  relatesTo   Invoice?  @relation("CreditNotes", fields: [relatesToId], references: [invoiceId], onDelete: Restrict)
+  creditNotes Invoice[] @relation("CreditNotes")
+
+  @@index([userId, purpose, type])
+  @@index([relatesToId])
+  @@map("invoice")
+}
+
+/// What a promoter owes for one of Group 5's bookings. Due: amount - credit, never below zero.
+model VenueCharge {
+  chargeId         String            @id @default(uuid()) @map("charge_id") @db.Uuid
+  /// One charge per booking (NFR-4).
+  bookingId        String            @unique @map("booking_id")
+  eventId          String            @map("event_id")
+  promoterId       String            @map("promoter_id")
+  /// Not used yet: kept for payouts (section 5).
+  venueManagerId   String            @map("venue_manager_id")
+  /// The booking's last day; an unpaid charge expires after it (FR-27).
+  lastDay          DateTime          @map("last_day") @db.Date
+  amount           Decimal           @db.Decimal(12, 2)
+  /// Carried over from the replaced charge (FR-28).
+  credit           Decimal           @default(0) @db.Decimal(12, 2)
+  replacesChargeId String?           @unique @map("replaces_charge_id") @db.Uuid
+  status           VenueChargeStatus @default(PENDING)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  replaces   VenueCharge? @relation("Rebooking", fields: [replacesChargeId], references: [chargeId], onDelete: Restrict)
+  replacedBy VenueCharge? @relation("Rebooking")
+  payments   Payment[]
+
+  @@index([promoterId])
+  @@index([eventId])
+  @@index([status, lastDay])
+  @@map("venue_charge")
+}
+
+/// A BookingCancelled that arrived before its BookingConfirmed (section 4.5):
+/// the late BookingConfirmed then creates no charge.
+model CancelledBooking {
+  bookingId   String   @id @map("booking_id")
+  cancelledAt DateTime @default(now()) @map("cancelled_at") @db.Timestamptz(3)
+
+  @@map("cancelled_booking")
+}

@@ -6,7 +6,11 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
-RUN npx nest build ticketing && npm prune --omit=dev
+RUN npx prisma generate --config apps/ticketing/prisma.config.ts \
+  && npx nest build ticketing \
+  && npm prune --omit=dev
 
 ENV NODE_ENV=production
-CMD ["node", "dist/apps/ticketing/main.js"]
+# Apply pending migrations, then start. Prisma Migrate takes a lock, so
+# several replicas starting at once apply each migration only once.
+CMD ["sh", "-c", "npx prisma migrate deploy --config apps/ticketing/prisma.config.ts && exec node dist/apps/ticketing/main.js"]

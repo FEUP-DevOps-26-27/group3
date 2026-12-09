@@ -6,3 +6,4 @@ coverage
 .claude
 .agents
 observability
+apps/*/src/generated
