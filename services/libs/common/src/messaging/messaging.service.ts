@@ -139,7 +139,13 @@ export class MessagingService
 
   async onModuleDestroy(): Promise<void> {
     await this.channel.close();
-    await this.connection.close();
+    if (this.connection.isConnected()) {
+      await this.connection.close();
+    } else {
+      // While a connection attempt is in flight, close() only resolves after
+      // the next retry delay (5 s), so shutdown does not wait for it.
+      void this.connection.close();
+    }
   }
 
   private async onMessage(message: ConsumeMessage | null): Promise<void> {
