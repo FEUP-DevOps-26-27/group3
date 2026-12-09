@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services
+
+jobs:
+  check:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run test:e2e
+      - name: Build
+        run: npx nest build ticketing && npx nest build billing
+      - name: OpenAPI specs are up to date
+        run: |
+          npm run openapi:export
+          git diff --exit-code -- apps/*/openapi.json \
+            || (echo "::error::Run 'npm run openapi:export' and commit the result." && exit 1)
+
+  docker:
+    name: Docker image (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [ticketing, billing]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f apps/${{ matrix.service }}/Dockerfile .
