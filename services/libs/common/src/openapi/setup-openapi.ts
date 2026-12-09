@@ -1,0 +1,37 @@
+import type { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  DocumentBuilder,
+  type OpenAPIObject,
+  SwaggerModule,
+} from '@nestjs/swagger';
+
+function titleOf(app: INestApplication): string {
+  const name = app.get(ConfigService).getOrThrow<string>('SERVICE_NAME');
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} API`;
+}
+
+/** Builds the OpenAPI document from the app's controllers. */
+export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
+  const config = new DocumentBuilder()
+    .setTitle(titleOf(app))
+    .setVersion('0.1.0')
+    .build();
+  return SwaggerModule.createDocument(app, config, {
+    // Operation ids are the method names, e.g. createReservation.
+    operationIdFactory: (_controllerKey, methodKey) => methodKey,
+  });
+}
+
+/**
+ * Serves Swagger UI at /docs and the OpenAPI document at /openapi.json,
+ * except in production.
+ */
+export function setupOpenApi(app: INestApplication): void {
+  if (process.env.NODE_ENV === 'production') {
+    return;
+  }
+  SwaggerModule.setup('docs', app, () => createOpenApiDocument(app), {
+    jsonDocumentUrl: 'openapi.json',
+  });
+}
