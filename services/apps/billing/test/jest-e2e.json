@@ -8,5 +8,6 @@
   },
   "moduleNameMapper": {
     "^@app/common$": "<rootDir>/../../../libs/common/src"
-  }
+  },
+  "testTimeout": 15000
 }

@@ -5,9 +5,12 @@ import { DatabaseModule } from './database/database.module';
 import { BillingController } from './billing.controller';
 import { BillingService } from './billing.service';
 import {
+  BrokerReadinessCheck,
   DatabaseCheck,
+  Exchanges,
   HealthModule,
   LoggingModule,
+  MessagingModule,
   MetricsModule,
   validateEnv,
 } from '@app/common';
@@ -22,7 +25,11 @@ import {
     }),
     LoggingModule,
     DatabaseModule,
-    HealthModule.forRoot({ checks: [DatabaseCheck] }),
+    MessagingModule.forRoot({
+      exchange: Exchanges.BILLING,
+      readsFrom: [Exchanges.TICKETING, Exchanges.PLACES],
+    }),
+    HealthModule.forRoot({ checks: [DatabaseCheck, BrokerReadinessCheck] }),
     MetricsModule,
   ],
   controllers: [BillingController],

@@ -71,7 +71,8 @@ services:
       interval: 5s
       retries: 10
 
-  # Local stand-in: the shared broker is run by Group 4
+  # Local stand-in: the shared broker is run by Group 4. Like theirs, it
+  # dead-letters rejected messages to the `dead-letters` queue.
   rabbitmq:
     container_name: rabbitmq
     image: rabbitmq:4.4.1-management-alpine
@@ -84,6 +85,8 @@ services:
       RABBITMQ_DEFAULT_PASS: guest
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-group3.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
     healthcheck:
       test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
       interval: 10s
