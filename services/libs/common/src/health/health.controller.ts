@@ -1,0 +1,72 @@
+import {
+  Controller,
+  Get,
+  HttpStatus,
+  Inject,
+  Res,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  HealthCheckResult,
+  HealthCheckService,
+  HealthIndicatorService,
+} from '@nestjs/terminus';
+import type { Response } from 'express';
+import { READINESS_CHECKS, type ReadinessCheck } from './readiness-check';
+
+type Status = 'UP' | 'DOWN';
+
+export interface HealthReport {
+  status: Status;
+  checks?: Record<string, Status>;
+}
+
+/**
+ * Health check pattern; Liveness says the process is running, so an
+ * orchestrator restarts it only when it hangs. Readiness also checks
+ * the service's dependencies, so traffic is held back while one is down.
+ */
+@Controller('health')
+export class HealthController {
+  constructor(
+    private readonly health: HealthCheckService,
+    private readonly indicator: HealthIndicatorService,
+    @Inject(READINESS_CHECKS) private readonly checks: ReadinessCheck[],
+  ) {}
+
+  @Get('live')
+  live(): HealthReport {
+    return { status: 'UP' };
+  }
+
+  @Get('ready')
+  async ready(
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<HealthReport> {
+    let result: HealthCheckResult;
+    try {
+      result = await this.health.check(
+        this.checks.map((check) => async () => {
+          const indicator = this.indicator.check(check.name);
+          return (await check.isReady()) ? indicator.up() : indicator.down();
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof ServiceUnavailableException)) {
+        throw error;
+      }
+      result = error.getResponse() as HealthCheckResult;
+      res.status(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    return toReport(result);
+  }
+}
+
+/** Maps Terminus' result to the Health schema of the OpenAPI contract. */
+function toReport(result: HealthCheckResult): HealthReport {
+  const checks: Record<string, Status> = {};
+  for (const [name, detail] of Object.entries(result.details)) {
+    checks[name] = detail.status === 'up' ? 'UP' : 'DOWN';
+  }
+  return { status: result.status === 'ok' ? 'UP' : 'DOWN', checks };
+}
