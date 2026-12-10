@@ -17,6 +17,11 @@ import { CatalogueService } from './events/catalogue.service';
 import { EventCopyService } from './events/event-copy.service';
 import { EventsController } from './events/events.controller';
 import { UpstreamClient } from './events/upstream.client';
+import { ReservationExpiryJob } from './reservations/reservation-expiry.job';
+import { ReservationsController } from './reservations/reservations.controller';
+import { ReservationsService } from './reservations/reservations.service';
+import { TicketsController } from './tickets/tickets.controller';
+import { TicketsService } from './tickets/tickets.service';
 
 @Module({
   imports: [
@@ -36,7 +41,14 @@ import { UpstreamClient } from './events/upstream.client';
     HealthModule.forRoot({ checks: [DatabaseCheck, BrokerReadinessCheck] }),
     MetricsModule,
   ],
-  controllers: [EventsController],
-  providers: [UpstreamClient, EventCopyService, CatalogueService],
+  controllers: [EventsController, ReservationsController, TicketsController],
+  providers: [
+    UpstreamClient,
+    EventCopyService,
+    CatalogueService,
+    ReservationsService,
+    ReservationExpiryJob,
+    TicketsService,
+  ],
 })
 export class TicketingModule {}
