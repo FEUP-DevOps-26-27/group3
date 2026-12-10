@@ -32,4 +32,12 @@ describe('BillingModule (e2e)', () => {
       .expect(401)
       .expect('content-type', /application\/problem\+json/);
   });
+
+  it('refuses a user without the promoter role with 403', () => {
+    return request(app.getHttpServer())
+      .get('/billing/venue-charges/me')
+      .set('X-User-Id', 'u-1')
+      .set('X-User-Roles', 'client')
+      .expect(403);
+  });
 });
