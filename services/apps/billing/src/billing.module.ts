@@ -22,6 +22,9 @@ import {
   PaymentProvider,
 } from './provider/payment-provider';
 import { ReservationCopyService } from './reservations/reservation-copy.service';
+import { VenueChargeExpiryJob } from './venue-charges/venue-charge-expiry.job';
+import { VenueChargesController } from './venue-charges/venue-charges.controller';
+import { VenueChargesService } from './venue-charges/venue-charges.service';
 
 @Module({
   imports: [
@@ -41,12 +44,14 @@ import { ReservationCopyService } from './reservations/reservation-copy.service'
     HealthModule.forRoot({ checks: [DatabaseCheck, BrokerReadinessCheck] }),
     MetricsModule,
   ],
-  controllers: [PaymentsController, InvoicesController],
+  controllers: [PaymentsController, InvoicesController, VenueChargesController],
   providers: [
     { provide: PaymentProvider, useClass: FakePaymentProvider },
     ReservationCopyService,
     PaymentsService,
     InvoicesService,
+    VenueChargesService,
+    VenueChargeExpiryJob,
   ],
 })
 export class BillingModule {}
