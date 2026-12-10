@@ -12,6 +12,7 @@ import {
   LoggingModule,
   MessagingModule,
   MetricsModule,
+  OutboxModule,
   validateEnv,
 } from '@app/common';
 
@@ -29,6 +30,7 @@ import {
       exchange: Exchanges.BILLING,
       readsFrom: [Exchanges.TICKETING, Exchanges.PLACES],
     }),
+    OutboxModule,
     HealthModule.forRoot({ checks: [DatabaseCheck, BrokerReadinessCheck] }),
     MetricsModule,
   ],
