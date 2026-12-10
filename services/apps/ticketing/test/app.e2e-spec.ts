@@ -28,7 +28,7 @@ describe('TicketingModule (e2e)', () => {
 
   it('refuses a request without a signed-in user with 401', () => {
     return request(app.getHttpServer())
-      .get('/ticketing/events/e-1/sales')
+      .get('/ticketing/tickets/me')
       .expect(401)
       .expect('content-type', /application\/problem\+json/);
   });
