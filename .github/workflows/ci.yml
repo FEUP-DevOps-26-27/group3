@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services
+
+jobs:
+  check:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672
+    services:
+      # The e2e tests start the whole app, which connects to RabbitMQ.
+      rabbitmq:
+        image: rabbitmq:4.4.1-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - run: npm ci
+      - run: npm run prisma:generate
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run test:e2e
+      - name: Build
+        run: npx nest build ticketing && npx nest build billing
+      - name: OpenAPI specs are up to date
+        run: |
+          npm run openapi:export
+          git diff --exit-code -- apps/*/openapi.json \
+            || (echo "::error::Run 'npm run openapi:export' and commit the result." && exit 1)
+
+  migrations:
+    name: Migrations (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [ticketing, billing]
+    services:
+      postgres:
+        image: postgres:19.0-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      PRISMA_CONFIG: apps/${{ matrix.service }}/prisma.config.ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/package-lock.json
+      - run: npm ci
+      - name: Apply migrations
+        run: npx prisma migrate deploy --config "$PRISMA_CONFIG"
+      - name: Migrations match the schema
+        run: |
+          npx prisma migrate diff --config "$PRISMA_CONFIG" \
+            --from-config-datasource \
+            --to-schema apps/${{ matrix.service }}/prisma/schema.prisma \
+            --exit-code \
+            || (echo "::error::Run 'npm run prisma:migrate:${{ matrix.service }}' and commit the migration." && exit 1)
+
+  docker:
+    name: Docker image (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [ticketing, billing]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f apps/${{ matrix.service }}/Dockerfile .
