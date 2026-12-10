@@ -2,28 +2,34 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { ProblemDetailsFilter } from '@app/common';
 import { BillingModule } from './../src/billing.module';
 
-describe('BillingController (e2e)', () => {
+describe('BillingModule (e2e)', () => {
   let app: INestApplication<App>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [BillingModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
+    app = moduleFixture.createNestApplication({ logger: false });
+    app.useGlobalFilters(new ProblemDetailsFilter());
     await app.init();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World from the billing microservice!');
+  afterAll(async () => {
+    await app.close();
   });
 
-  afterEach(async () => {
-    await app.close();
+  it('is alive', () => {
+    return request(app.getHttpServer()).get('/health/live').expect(200);
+  });
+
+  it('refuses a request without a signed-in user with 401', () => {
+    return request(app.getHttpServer())
+      .get('/billing/invoices/me')
+      .expect(401)
+      .expect('content-type', /application\/problem\+json/);
   });
 });
