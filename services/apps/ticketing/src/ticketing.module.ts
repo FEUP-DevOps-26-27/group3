@@ -13,8 +13,10 @@ import {
 } from '@app/common';
 import { envSchema } from './config/env';
 import { DatabaseModule } from './database/database.module';
-import { TicketingController } from './ticketing.controller';
-import { TicketingService } from './ticketing.service';
+import { CatalogueService } from './events/catalogue.service';
+import { EventCopyService } from './events/event-copy.service';
+import { EventsController } from './events/events.controller';
+import { UpstreamClient } from './events/upstream.client';
 
 @Module({
   imports: [
@@ -34,7 +36,7 @@ import { TicketingService } from './ticketing.service';
     HealthModule.forRoot({ checks: [DatabaseCheck, BrokerReadinessCheck] }),
     MetricsModule,
   ],
-  controllers: [TicketingController],
-  providers: [TicketingService],
+  controllers: [EventsController],
+  providers: [UpstreamClient, EventCopyService, CatalogueService],
 })
 export class TicketingModule {}
