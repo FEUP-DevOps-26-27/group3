@@ -8,6 +8,7 @@ import {
   LoggingModule,
   MessagingModule,
   MetricsModule,
+  OutboxModule,
   validateEnv,
 } from '@app/common';
 import { envSchema } from './config/env';
@@ -29,6 +30,7 @@ import { TicketingService } from './ticketing.service';
       exchange: Exchanges.TICKETING,
       readsFrom: [Exchanges.BILLING, Exchanges.EVENTS],
     }),
+    OutboxModule,
     HealthModule.forRoot({ checks: [DatabaseCheck, BrokerReadinessCheck] }),
     MetricsModule,
   ],
