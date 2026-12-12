@@ -12,7 +12,7 @@ services:
       NODE_ENV: production
       PORT: 8081
       DATABASE_URL: postgresql://ticketing:ticketing@ticketing-db:5432/ticketing
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      RABBITMQ_URL: amqp://g3-ticketing:local-g3-ticketing-password@rabbitmq:5672
       # Group 4's gateway, started on the host from their repo
       GATEWAY_URL: http://host.docker.internal:8080
       JWT_ISSUER: http://localhost:8080
@@ -41,7 +41,7 @@ services:
       NODE_ENV: production
       PORT: 8082
       DATABASE_URL: postgresql://billing:billing@billing-db:5432/billing
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      RABBITMQ_URL: amqp://g3-billing:local-g3-billing-password@rabbitmq:5672
       # Group 4's gateway, started on the host from their repo
       GATEWAY_URL: http://host.docker.internal:8080
       JWT_ISSUER: http://localhost:8080
@@ -91,8 +91,8 @@ services:
       interval: 5s
       retries: 10
 
-  # Local stand-in: the shared broker is run by Group 4. Like theirs, it
-  # dead-letters rejected messages to the `dead-letters` queue.
+  # Local copy of Group 4's shared broker (same users, permissions
+  # and exchanges). Web UI login: dcn_admin / local-dev-password.
   rabbitmq:
     container_name: rabbitmq
     image: rabbitmq:4.4.1-management-alpine
@@ -100,9 +100,6 @@ services:
     ports:
       - '5672:5672'
       - '15672:15672' # management UI
-    environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-group3.conf:ro

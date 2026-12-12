@@ -6,7 +6,11 @@ import {
   messageContext,
   readEnvelope,
 } from './messages';
-import { retryThenDeadLetter } from './on-message.decorator';
+import {
+  OnMessage,
+  queuesWithPrefix,
+  retryThenDeadLetter,
+} from './on-message.decorator';
 
 function delivery(
   content: string,
@@ -20,22 +24,23 @@ function delivery(
 }
 
 const envelope = JSON.stringify({
-  messageId: 'm-1',
+  eventId: 'm-1',
   type: 'PaymentAuthorised',
+  version: 1,
   occurredAt: '2026-12-20T21:00:00.000Z',
-  schemaVersion: 1,
-  payload: { paymentId: 'p-1' },
+  source: 'billing',
+  data: { paymentId: 'p-1' },
 });
 
 describe('readEnvelope', () => {
   it('reads the shared envelope', () => {
-    expect(readEnvelope(Buffer.from(envelope)).payload).toEqual({
+    expect(readEnvelope(Buffer.from(envelope)).data).toEqual({
       paymentId: 'p-1',
     });
   });
 
-  it('takes a body without envelope as the payload', () => {
-    expect(readEnvelope(Buffer.from('{"a":1}'))).toEqual({ payload: { a: 1 } });
+  it('takes a body without envelope as the data', () => {
+    expect(readEnvelope(Buffer.from('{"a":1}'))).toEqual({ data: { a: 1 } });
   });
 
   it.each(['not json', '[1]', 'null'])('refuses %s', (body) => {
@@ -50,9 +55,10 @@ describe('messageContext', () => {
     ).toEqual({
       type: 'PaymentAuthorised',
       exchange: Exchanges.BILLING,
-      messageId: 'm-1',
+      eventId: 'm-1',
       occurredAt: '2026-12-20T21:00:00.000Z',
-      schemaVersion: 1,
+      version: 1,
+      source: 'billing',
       correlationId: 'order-42',
       attempt: 1,
     });
@@ -92,5 +98,18 @@ describe('retryThenDeadLetter', () => {
     const message = delivery('not json');
     await handle(message, new InvalidMessageError('Message is not valid JSON'));
     expect(channel.nack).toHaveBeenCalledWith(message, false, false);
+  });
+});
+
+describe('OnMessage', () => {
+  it('registers the queue under its prefix, for its dead-letter queue', () => {
+    OnMessage({ exchange: 'events', type: 'X', queue: 'g3.billing.test-x' });
+    expect(queuesWithPrefix('g3.billing')).toContain('g3.billing.test-x');
+  });
+
+  it("refuses a queue outside the group's prefixes", () => {
+    expect(() =>
+      OnMessage({ exchange: 'events', type: 'X', queue: 'billing.X' }),
+    ).toThrow(/must start with/);
   });
 });

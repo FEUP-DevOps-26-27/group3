@@ -10,6 +10,7 @@ import {
   MessagingModule,
   MetricsModule,
   OutboxModule,
+  QueuePrefixes,
   validateEnv,
 } from '@app/common';
 import { envSchema } from './config/env';
@@ -37,6 +38,7 @@ import { TicketsService } from './tickets/tickets.service';
     DatabaseModule,
     MessagingModule.forRoot({
       exchange: Exchanges.TICKETING,
+      queuePrefix: QueuePrefixes.TICKETING,
       readsFrom: [Exchanges.BILLING, Exchanges.EVENTS],
     }),
     OutboxModule,

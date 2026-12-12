@@ -210,7 +210,7 @@ export class PaymentsService {
   @OnMessage({
     exchange: Exchanges.TICKETING,
     type: MessageTypes.TicketsIssued,
-    queue: `billing.${MessageTypes.TicketsIssued}`,
+    queue: `g3.billing.${MessageTypes.TicketsIssued}`,
   })
   async capturePayment(
     payload: unknown,
@@ -249,7 +249,7 @@ export class PaymentsService {
   @OnMessage({
     exchange: Exchanges.TICKETING,
     type: MessageTypes.IssueRefused,
-    queue: `billing.${MessageTypes.IssueRefused}`,
+    queue: `g3.billing.${MessageTypes.IssueRefused}`,
   })
   async releaseAuthorisation(
     payload: unknown,
@@ -282,7 +282,7 @@ export class PaymentsService {
   @OnMessage({
     exchange: Exchanges.TICKETING,
     type: MessageTypes.TicketsCancelled,
-    queue: `billing.${MessageTypes.TicketsCancelled}`,
+    queue: `g3.billing.${MessageTypes.TicketsCancelled}`,
   })
   async refundTickets(
     payload: unknown,

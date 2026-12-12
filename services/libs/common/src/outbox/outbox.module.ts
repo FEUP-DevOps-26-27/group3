@@ -71,7 +71,7 @@ export class OutboxRelay
         );
         for (const row of rows) {
           await this.messaging.publish(row.type, row.payload, {
-            messageId: row.id,
+            eventId: row.id,
             correlationId: row.correlation_id ?? undefined,
           });
         }

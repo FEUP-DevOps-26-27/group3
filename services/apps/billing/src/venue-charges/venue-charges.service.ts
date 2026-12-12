@@ -200,7 +200,7 @@ export class VenueChargesService {
   @OnMessage({
     exchange: Exchanges.PLACES,
     type: MessageTypes.BookingConfirmed,
-    queue: `billing.${MessageTypes.BookingConfirmed}`,
+    queue: `g3.billing.${MessageTypes.BookingConfirmed}`,
   })
   async handleBookingConfirmed(
     payload: unknown,
@@ -296,7 +296,7 @@ export class VenueChargesService {
   @OnMessage({
     exchange: Exchanges.PLACES,
     type: MessageTypes.BookingCancelled,
-    queue: `billing.${MessageTypes.BookingCancelled}`,
+    queue: `g3.billing.${MessageTypes.BookingCancelled}`,
   })
   async handleBookingCancelled(payload: unknown): Promise<void> {
     const { bookingId } = parsePayload(bookingCancelled, payload);

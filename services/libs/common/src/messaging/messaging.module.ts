@@ -3,19 +3,27 @@ import { ConfigService } from '@nestjs/config';
 import { RabbitMQModule } from '@golevelup/nestjs-rabbitmq';
 import type { ReadinessCheck } from '../health/readiness-check';
 import { readEnvelope } from './messages';
+import { deadLetterExchangeOf, queuesWithPrefix } from './on-message.decorator';
 import { MESSAGING_EXCHANGE, MessagingService } from './messaging.service';
 
 export interface MessagingOptions {
   /** Exchange the service publishes on, e.g. `Exchanges.TICKETING` */
   exchange: string;
-  /** Exchanges of the producers it consumes from; declared if missing */
+  /** Start of the service's queue names, e.g. `QueuePrefixes.TICKETING` */
+  queuePrefix: string;
+  /** Exchanges of the producers it consumes from; checked, never declared */
   readsFrom?: string[];
 }
 
-/** Readiness check: the service is not ready while RabbitMQ is unreachable. */
+/**
+ * Reports whether RabbitMQ is reachable. Not critical: the shared broker is
+ * only up in the integration week, and the outbox keeps the messages until
+ * it is back, so the service stays ready without it.
+ */
 @Injectable()
 export class BrokerReadinessCheck implements ReadinessCheck {
   readonly name = 'broker';
+  readonly critical = false;
 
   constructor(private readonly messaging: MessagingService) {}
 
@@ -25,18 +33,22 @@ export class BrokerReadinessCheck implements ReadinessCheck {
 }
 
 /**
- * RabbitMQ messaging (design doc, section 4.3), on @golevelup/nestjs-rabbitmq.
- * Declares the exchanges as durable topic exchanges, reconnects on its own,
- * and hands `@OnMessage` handlers the envelope's payload. Global, so any
- * provider can inject `MessagingService` to publish.
+ * RabbitMQ messaging (design doc, section 4.3), on @golevelup/nestjs-rabbitmq,
+ * following Group 4's broker rules: it declares only the service's own topic
+ * exchange and its `<prefix>.dlx`, checks that the exchanges it reads from
+ * exist, and gives each `@OnMessage` queue a `<queue>.dlq`. It reconnects on
+ * its own and hands handlers the envelope's `data`. Global, so any provider
+ * can inject `MessagingService` to publish.
  * Add `BrokerReadinessCheck` to `HealthModule.forRoot({ checks })`.
  */
 @Module({})
 export class MessagingModule {
   static forRoot({
     exchange,
+    queuePrefix,
     readsFrom = [],
   }: MessagingOptions): DynamicModule {
+    const deadLetters = deadLetterExchangeOf(queuePrefix);
     return {
       module: MessagingModule,
       global: true,
@@ -52,16 +64,28 @@ export class MessagingModule {
                 },
               },
             },
-            exchanges: [exchange, ...readsFrom].map((name) => ({
-              name,
-              type: 'topic',
-              options: { durable: true },
+            exchanges: [
+              { name: exchange, type: 'topic', options: { durable: true } },
+              { name: deadLetters, type: 'direct', options: { durable: true } },
+              ...readsFrom
+                .filter((name) => name !== exchange)
+                .map((name) => ({ name, createExchangeIfNotExists: false })),
+            ],
+            // Read here, at start-up, once every handler is decorated.
+            queues: queuesWithPrefix(queuePrefix).map((queue) => ({
+              name: `${queue}.dlq`,
+              exchange: deadLetters,
+              routingKey: queue,
+              options: {
+                durable: true,
+                arguments: { 'x-queue-type': 'quorum' },
+              },
             })),
             prefetchCount: 10,
             // Start even while the broker is down; readiness says DOWN and
             // the handlers are set up once it connects.
             connectionInitOptions: { wait: false },
-            deserializer: (content: Buffer) => readEnvelope(content).payload,
+            deserializer: (content: Buffer) => readEnvelope(content).data,
           }),
         }),
       ],

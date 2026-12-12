@@ -212,7 +212,7 @@ export class ReservationsService {
   @OnMessage({
     exchange: Exchanges.BILLING,
     type: MessageTypes.PaymentAuthorised,
-    queue: `ticketing.${MessageTypes.PaymentAuthorised}`,
+    queue: `g3.ticketing.${MessageTypes.PaymentAuthorised}`,
   })
   async handlePaymentAuthorised(
     payload: unknown,

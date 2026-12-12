@@ -4,7 +4,7 @@ import { CORRELATION_ID_HEADER } from '../logging/correlation-id';
 /**
  * Exchanges we publish on or read from (design doc, section 4.3). Each
  * producer owns one durable topic exchange and uses the message type as
- * routing key.
+ * routing key. They exist on Group 4's broker: we only declare our own.
  */
 export const Exchanges = {
   TICKETING: 'ticketing.events',
@@ -13,29 +13,43 @@ export const Exchanges = {
   EVENTS: 'events',
   /** Places (Group 5) */
   PLACES: 'places',
+  /** Log events, read by Group 4 only */
+  SYSTEM_LOGS: 'system.logs',
 } as const;
 
 /**
- * The body of every message, shared with the other groups: common fields
- * at the top, the message's own data in `payload`.
+ * Group 4's broker only lets each service create queues and exchanges
+ * starting with its prefix; dead letters go to `<prefix>.dlx`.
+ */
+export const QueuePrefixes = {
+  TICKETING: 'g3.ticketing',
+  BILLING: 'g3.billing',
+} as const;
+
+/**
+ * The body of every message, as Group 4's integration guide sets it for all
+ * groups: common fields at the top, the message's own data in `data`.
  */
 export interface Envelope<T = unknown> {
-  /** UUID v4, unique per message; use it to spot duplicates */
-  messageId: string;
+  /** UUID, unique per message; use it to spot duplicates */
+  eventId: string;
   /** Same as the routing key, e.g. `TicketsIssued` */
   type: string;
+  /** Version of `data`'s schema, bumped on breaking changes */
+  version: number;
   /** ISO 8601, UTC, with milliseconds */
   occurredAt: string;
-  schemaVersion: number;
-  payload: T;
+  /** The service that published it, e.g. `ticketing` */
+  source: string;
+  data: T;
 }
 
 /** Thrown for a body that can never be handled, so it is dead-lettered at once. */
 export class InvalidMessageError extends Error {}
 
 /**
- * Reads the envelope of a message. A JSON object without `payload` (from a
- * group that does not wrap its messages) is taken as the payload itself.
+ * Reads the envelope of a message. A JSON object without `data` (from a
+ * group that does not wrap its messages) is taken as the data itself.
  */
 export function readEnvelope(content: Buffer): Partial<Envelope> {
   let body: unknown;
@@ -47,7 +61,7 @@ export function readEnvelope(content: Buffer): Partial<Envelope> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new InvalidMessageError('Message is not a JSON object');
   }
-  return 'payload' in body ? (body as Partial<Envelope>) : { payload: body };
+  return 'data' in body ? (body as Partial<Envelope>) : { data: body };
 }
 
 /** What a handler may want to know besides the payload. */
@@ -56,9 +70,10 @@ export interface MessageContext {
   type: string;
   /** Exchange it was published on */
   exchange: string;
-  messageId?: string;
+  eventId?: string;
   occurredAt?: string;
-  schemaVersion?: number;
+  version?: number;
+  source?: string;
   /** Pass it on to the messages the handler publishes */
   correlationId?: string;
   /** 1 on the first delivery, then 2, 3... while the handler keeps failing */
@@ -70,8 +85,8 @@ export interface MessageContext {
  * second argument:
  *
  * @example
- * handle(payload: PaymentAuthorised, message: ConsumeMessage) {
- *   const { messageId, correlationId } = messageContext(message);
+ * handle(data: PaymentAuthorised, message: ConsumeMessage) {
+ *   const { eventId, correlationId } = messageContext(message);
  * }
  */
 export function messageContext(message: ConsumeMessage): MessageContext {
@@ -86,11 +101,11 @@ export function messageContext(message: ConsumeMessage): MessageContext {
   return {
     type: message.fields.routingKey,
     exchange: message.fields.exchange,
-    messageId:
-      envelope.messageId ??
-      (message.properties.messageId as string | undefined),
+    eventId:
+      envelope.eventId ?? (message.properties.messageId as string | undefined),
     occurredAt: envelope.occurredAt,
-    schemaVersion: envelope.schemaVersion,
+    version: envelope.version,
+    source: envelope.source,
     correlationId:
       typeof correlationId === 'string' ? correlationId : undefined,
     attempt: earlierDeliveries(message) + 1,

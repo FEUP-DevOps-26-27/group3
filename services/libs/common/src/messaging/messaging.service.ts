@@ -10,10 +10,10 @@ export const MESSAGING_EXCHANGE = Symbol('MESSAGING_EXCHANGE');
 export interface PublishOptions {
   /** Carry the id of the request or message that caused this one */
   correlationId?: string;
-  /** Defaults to a new UUID; consumers use it to spot duplicates */
-  messageId?: string;
-  /** Version of the payload's schema. Default 1 */
-  schemaVersion?: number;
+  /** The envelope's `eventId`. Defaults to a new UUID; consumers use it to spot duplicates */
+  eventId?: string;
+  /** Version of the data's schema. Default 1 */
+  version?: number;
 }
 
 /** Publishes the service's messages on its own exchange. */
@@ -35,28 +35,29 @@ export class MessagingService {
   }
 
   /**
-   * Wraps the payload in the shared envelope and publishes it with its type
-   * as routing key. Resolves once the broker has confirmed the message;
-   * while the broker is unreachable, messages wait in memory.
+   * Wraps the data in the shared envelope and publishes it, persistent, with
+   * its type as routing key. Resolves once the broker has confirmed the
+   * message; while the broker is unreachable, messages wait in memory.
    */
   async publish(
     type: string,
-    payload: unknown,
+    data: unknown,
     options: PublishOptions = {},
   ): Promise<void> {
     const envelope: Envelope = {
-      messageId: options.messageId ?? randomUUID(),
+      eventId: options.eventId ?? randomUUID(),
       type,
+      version: options.version ?? 1,
       occurredAt: new Date().toISOString(),
-      schemaVersion: options.schemaVersion ?? 1,
-      payload,
+      source: this.serviceName,
+      data,
     };
     await this.amqp.publish(this.exchange, type, envelope, {
       persistent: true,
       contentType: 'application/json',
       type,
       appId: this.serviceName,
-      messageId: envelope.messageId,
+      messageId: envelope.eventId,
       headers: options.correlationId
         ? { [CORRELATION_ID_HEADER]: options.correlationId }
         : {},
