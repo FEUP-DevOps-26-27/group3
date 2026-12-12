@@ -13,6 +13,11 @@ services:
       PORT: 8081
       DATABASE_URL: postgresql://ticketing:ticketing@ticketing-db:5432/ticketing
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      # Group 4's gateway, started on the host from their repo
+      GATEWAY_URL: http://host.docker.internal:8080
+      JWT_ISSUER: http://localhost:8080
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8081/health/ready']
       interval: 10s
@@ -37,6 +42,11 @@ services:
       PORT: 8082
       DATABASE_URL: postgresql://billing:billing@billing-db:5432/billing
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      # Group 4's gateway, started on the host from their repo
+      GATEWAY_URL: http://host.docker.internal:8080
+      JWT_ISSUER: http://localhost:8080
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8082/health/ready']
       interval: 10s

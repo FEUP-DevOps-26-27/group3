@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import {
+  AuthModule,
   BrokerReadinessCheck,
   DatabaseCheck,
   Exchanges,
@@ -35,6 +36,7 @@ import { VenueChargesService } from './venue-charges/venue-charges.service';
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
+    AuthModule,
     DatabaseModule,
     MessagingModule.forRoot({
       exchange: Exchanges.BILLING,

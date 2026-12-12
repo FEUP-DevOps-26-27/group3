@@ -96,14 +96,6 @@ describe('CatalogueService', () => {
       });
     });
 
-    it('shows the Events service the tickets taken (FR-31)', async () => {
-      await expect(
-        service.getEventSales({ roles: [], service: 'events' }, 'e-42'),
-      ).resolves.toMatchObject({
-        taken: 770,
-      });
-    });
-
     it('refuses another promoter', async () => {
       await expect(
         service.getEventSales({ userId: 'bob', roles: ['promoter'] }, 'e-42'),

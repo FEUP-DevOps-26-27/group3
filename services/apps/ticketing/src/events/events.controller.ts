@@ -16,11 +16,7 @@ import {
   type SetTicketTypes,
   setTicketTypesSchema,
 } from './catalogue.schemas';
-import {
-  CatalogueService,
-  EVENTS_SERVICE,
-  PROMOTER_ROLE,
-} from './catalogue.service';
+import { CatalogueService, PROMOTER_ROLE } from './catalogue.service';
 
 @ApiTags('Events')
 @Controller('ticketing/events/:eventId')
@@ -39,12 +35,12 @@ export class EventsController {
   }
 
   @Get('sales')
-  @Access({ services: [EVENTS_SERVICE] })
+  @Access({ roles: [PROMOTER_ROLE] })
   @ApiOperation({
     summary:
       "An event's sales per ticket type, and its tickets taken (FR-22, FR-31)",
     description:
-      'For the promoter who owns the event, or for the Events service with `X-Service-Name: events`.',
+      "For the promoter who owns the event. The Events service can call it with that promoter's token.",
   })
   @ApiOkResponse({ schema: openApiSchema(salesSchema) })
   @ApiProblem(403, 'Not the promoter of the event')

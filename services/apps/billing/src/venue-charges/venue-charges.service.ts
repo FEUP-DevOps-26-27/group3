@@ -117,7 +117,7 @@ export class VenueChargesService {
     const data = {
       purpose: 'VENUE_RENTAL' as const,
       chargeId,
-      userId: caller.userId!,
+      userId: caller.userId,
       amount: due,
       idempotencyKey,
       billingDetails: body.billingDetails,

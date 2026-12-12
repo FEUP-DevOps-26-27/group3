@@ -5,6 +5,7 @@ import {
   type OpenAPIObject,
   SwaggerModule,
 } from '@nestjs/swagger';
+import { BEARER_AUTH } from '../auth/access';
 
 function titleOf(app: INestApplication): string {
   const name = app.get(ConfigService).getOrThrow<string>('SERVICE_NAME');
@@ -16,6 +17,16 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle(titleOf(app))
     .setVersion('0.1.0')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description:
+          "The token from Group 4's Users service (RS256, audience dcn-event-platform), forwarded by the Gateway",
+      },
+      BEARER_AUTH,
+    )
     .build();
   return SwaggerModule.createDocument(app, config, {
     // Operation ids are the method names, e.g. createReservation.

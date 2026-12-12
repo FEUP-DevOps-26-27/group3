@@ -14,24 +14,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -202,7 +184,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -367,6 +349,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Pays for a reservation: authorises the total; tickets follow asynchronously",
         "tags": [
           "Payments"
@@ -381,24 +368,6 @@
             "name": "paymentId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -489,7 +458,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -588,6 +557,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "A payment, with the amount refunded and its invoice",
         "tags": [
           "Payments"
@@ -635,24 +609,6 @@
                 "tickets",
                 "venue-rental"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
               "type": "string"
             }
           }
@@ -829,7 +785,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -862,6 +818,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "The caller's invoices and credit notes, newest first (FR-32)",
         "tags": [
           "Invoices"
@@ -876,24 +837,6 @@
             "name": "invoiceId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1014,7 +957,7 @@
             "description": ""
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1113,6 +1056,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "An invoice or credit note, as JSON or, with `Accept: application/pdf`, as a PDF (FR-33)",
         "tags": [
           "Invoices"
@@ -1159,24 +1107,6 @@
                 "EXPIRED",
                 "REPLACED"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
               "type": "string"
             }
           }
@@ -1323,7 +1253,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1389,6 +1319,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "The promoter's venue charges, newest first",
         "tags": [
           "Venue charges"
@@ -1412,24 +1347,6 @@
             "in": "header",
             "description": "Chosen by the client; a retry with the same key returns the first result (FR-11)",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1598,7 +1515,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1763,6 +1680,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Pays a venue charge at once, issues its invoice and tells Events (FR-24)",
         "tags": [
           "Venue charges"
@@ -1821,6 +1743,14 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "The token from Group 4's Users service (RS256, audience dcn-event-platform), forwarded by the Gateway"
+      }
+    },
     "schemas": {}
   }
 }
