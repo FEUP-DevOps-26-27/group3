@@ -172,3 +172,16 @@ model CancelledBooking {
 
   @@map("cancelled_booking")
 }
+
+/// The row id is the message id, so consumers can spot a duplicate.
+model OutboxMessage {
+  id            String    @id @default(uuid()) @db.Uuid
+  type          String
+  payload       Json
+  correlationId String?   @map("correlation_id")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(3)
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_message")
+}
