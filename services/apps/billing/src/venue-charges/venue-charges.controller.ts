@@ -35,17 +35,19 @@ import {
 import { VenueChargesService } from './venue-charges.service';
 
 export const PROMOTER_ROLE = 'promoter';
+export const ADMIN_ROLE = 'admin';
 
-// TODO: Group 4's gateway routes `/venue-charges/*` to us, not
-// `/billing/venue-charges/*`. Align with them.
 @ApiTags('Venue charges')
-@Controller('billing/venue-charges')
+@Controller('venue-charges')
 export class VenueChargesController {
   constructor(private readonly charges: VenueChargesService) {}
 
-  @Get('me')
-  @Access({ roles: [PROMOTER_ROLE] })
-  @ApiOperation({ summary: "The promoter's venue charges, newest first" })
+  @Get()
+  @Access({ roles: [PROMOTER_ROLE, ADMIN_ROLE] })
+  @ApiOperation({
+    summary: 'Venue charges, newest first',
+    description: 'A promoter sees their own charges; an admin sees all.',
+  })
   @ApiQuery({
     name: 'status',
     required: false,
@@ -56,12 +58,12 @@ export class VenueChargesController {
   @ApiQuery({ name: 'pageSize', required: false, type: Number })
   @ApiOkResponse({ schema: openApiSchema(venueChargePageSchema) })
   @ApiProblem(400, 'Invalid query')
-  @ApiProblem(403, 'Not a promoter')
-  getMyVenueCharges(
+  @ApiProblem(403, 'Neither a promoter nor an admin')
+  getVenueCharges(
     @CurrentCaller() caller: Caller,
     @Query(new ZodPipe(myVenueChargesQuerySchema)) query: MyVenueChargesQuery,
   ): Promise<VenueChargePage> {
-    return this.charges.getMyVenueCharges(caller, query);
+    return this.charges.getVenueCharges(caller, query);
   }
 
   @Post(':chargeId/payments')

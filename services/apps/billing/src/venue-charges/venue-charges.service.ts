@@ -63,12 +63,13 @@ export class VenueChargesService {
     private readonly payments: PaymentsService,
   ) {}
 
-  async getMyVenueCharges(
+  /** A promoter's own charges, or every charge for an admin. */
+  async getVenueCharges(
     caller: Caller,
     query: MyVenueChargesQuery,
   ): Promise<VenueChargePage> {
     const where: Prisma.VenueChargeWhereInput = {
-      promoterId: caller.userId,
+      ...(!caller.roles.includes('admin') && { promoterId: caller.userId }),
       ...(query.status && { status: query.status }),
       ...(query.eventId && { eventId: query.eventId }),
     };

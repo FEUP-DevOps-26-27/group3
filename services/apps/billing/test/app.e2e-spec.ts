@@ -36,14 +36,14 @@ describe('BillingModule (e2e)', () => {
 
   it('refuses a request without a token with 401', () => {
     return request(app.getHttpServer())
-      .get('/billing/invoices/me')
+      .get('/invoices/me')
       .expect(401)
       .expect('content-type', /application\/problem\+json/);
   });
 
   it('ignores identity headers sent without a token', () => {
     return request(app.getHttpServer())
-      .get('/billing/invoices/me')
+      .get('/invoices/me')
       .set('X-User-Id', 'u-1')
       .set('X-User-Roles', 'client')
       .expect(401);
@@ -51,7 +51,7 @@ describe('BillingModule (e2e)', () => {
 
   it('refuses a user without the promoter role with 403', () => {
     return request(app.getHttpServer())
-      .get('/billing/venue-charges/me')
+      .get('/venue-charges')
       .set('Authorization', 'Bearer client')
       .expect(403);
   });

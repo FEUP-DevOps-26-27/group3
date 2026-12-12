@@ -329,14 +329,29 @@ describe('VenueChargesService', () => {
     });
   });
 
-  it('lists my charges', async () => {
+  it("lists a promoter's own charges", async () => {
     prisma.venueCharge.findMany.mockResolvedValue([charge()]);
     prisma.venueCharge.count.mockResolvedValue(1);
     await expect(
-      service.getMyVenueCharges(pat, { page: 1, pageSize: 20 }),
+      service.getVenueCharges(pat, { page: 1, pageSize: 20 }),
     ).resolves.toMatchObject({
       total: 1,
       items: [{ chargeId: CHARGE_ID, amountDue: '2400.00' }],
     });
+    expect(prisma.venueCharge.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { promoterId: pat.userId } }),
+    );
+  });
+
+  it('lists every charge for an admin', async () => {
+    prisma.venueCharge.findMany.mockResolvedValue([charge()]);
+    prisma.venueCharge.count.mockResolvedValue(1);
+    await service.getVenueCharges(
+      { userId: 'admin-1', roles: ['client', 'admin'] },
+      { page: 1, pageSize: 20 },
+    );
+    expect(prisma.venueCharge.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: {} }),
+    );
   });
 });

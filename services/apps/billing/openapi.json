@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/billing/payments": {
+    "/payments": {
       "post": {
-        "description": "Answers once the amount is authorised. Poll `GET /ticketing/reservations/{id}` until it is CONFIRMED. With the fake provider, a token starting with `tok_decline` is declined.",
+        "description": "Answers once the amount is authorised. Poll `GET /reservations/{id}` until it is CONFIRMED. With the fake provider, a token starting with `tok_decline` is declined.",
         "operationId": "authorisePayment",
         "parameters": [
           {
@@ -360,7 +360,7 @@
         ]
       }
     },
-    "/billing/payments/{paymentId}": {
+    "/payments/{paymentId}": {
       "get": {
         "operationId": "getPayment",
         "parameters": [
@@ -568,7 +568,7 @@
         ]
       }
     },
-    "/billing/invoices/me": {
+    "/invoices/me": {
       "get": {
         "operationId": "getMyInvoices",
         "parameters": [
@@ -829,7 +829,7 @@
         ]
       }
     },
-    "/billing/invoices/{invoiceId}": {
+    "/invoices/{invoiceId}": {
       "get": {
         "operationId": "getInvoice",
         "parameters": [
@@ -1067,9 +1067,10 @@
         ]
       }
     },
-    "/billing/venue-charges/me": {
+    "/venue-charges": {
       "get": {
-        "operationId": "getMyVenueCharges",
+        "description": "A promoter sees their own charges; an admin sees all.",
+        "operationId": "getVenueCharges",
         "parameters": [
           {
             "name": "pageSize",
@@ -1286,7 +1287,7 @@
             }
           },
           "403": {
-            "description": "Not a promoter",
+            "description": "Neither a promoter nor an admin",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1324,13 +1325,13 @@
             "bearer": []
           }
         ],
-        "summary": "The promoter's venue charges, newest first",
+        "summary": "Venue charges, newest first",
         "tags": [
           "Venue charges"
         ]
       }
     },
-    "/billing/venue-charges/{chargeId}/payments": {
+    "/venue-charges/{chargeId}/payments": {
       "post": {
         "operationId": "payVenueCharge",
         "parameters": [

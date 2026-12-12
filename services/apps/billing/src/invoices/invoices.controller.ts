@@ -25,10 +25,8 @@ import {
 } from './invoice.schemas';
 import { InvoicesService } from './invoices.service';
 
-// TODO: Group 4's gateway routes `/invoices/*` to us, not
-// `/billing/invoices/*`. Align with them.
 @ApiTags('Invoices')
-@Controller('billing/invoices')
+@Controller('invoices')
 export class InvoicesController {
   constructor(private readonly invoices: InvoicesService) {}
 
