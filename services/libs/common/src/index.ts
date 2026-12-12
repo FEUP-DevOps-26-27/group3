@@ -10,6 +10,7 @@ export * from './health/health.module';
 export * from './health/readiness-check';
 export * from './jobs/periodic-task';
 export * from './logging/correlation-id';
+export * from './logging/log-shipping';
 export * from './logging/logging.module';
 export * from './logging/request-correlation-id';
 export * from './messaging/contracts';

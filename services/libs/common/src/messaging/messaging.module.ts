@@ -1,8 +1,15 @@
-import { DynamicModule, Injectable, Module } from '@nestjs/common';
+import {
+  DynamicModule,
+  Injectable,
+  Module,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RabbitMQModule } from '@golevelup/nestjs-rabbitmq';
 import type { ReadinessCheck } from '../health/readiness-check';
-import { readEnvelope } from './messages';
+import { setLogSink } from '../logging/log-shipping';
+import { Exchanges, readEnvelope } from './messages';
 import { deadLetterExchangeOf, queuesWithPrefix } from './on-message.decorator';
 import { MESSAGING_EXCHANGE, MessagingService } from './messaging.service';
 
@@ -29,6 +36,20 @@ export class BrokerReadinessCheck implements ReadinessCheck {
 
   isReady(): Promise<boolean> {
     return Promise.resolve(this.messaging.isConnected());
+  }
+}
+
+/** Sends the service's log lines to `system.logs` (log aggregation). */
+@Injectable()
+export class LogShipper implements OnApplicationBootstrap, OnModuleDestroy {
+  constructor(private readonly messaging: MessagingService) {}
+
+  onApplicationBootstrap(): void {
+    setLogSink((entry) => this.messaging.publishLog(entry));
+  }
+
+  onModuleDestroy(): void {
+    setLogSink(undefined);
   }
 }
 
@@ -67,7 +88,7 @@ export class MessagingModule {
             exchanges: [
               { name: exchange, type: 'topic', options: { durable: true } },
               { name: deadLetters, type: 'direct', options: { durable: true } },
-              ...readsFrom
+              ...[...readsFrom, Exchanges.SYSTEM_LOGS]
                 .filter((name) => name !== exchange)
                 .map((name) => ({ name, createExchangeIfNotExists: false })),
             ],
@@ -92,6 +113,7 @@ export class MessagingModule {
       providers: [
         { provide: MESSAGING_EXCHANGE, useValue: exchange },
         MessagingService,
+        LogShipper,
       ],
       exports: [RabbitMQModule, MessagingService],
     };

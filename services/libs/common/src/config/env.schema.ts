@@ -13,6 +13,10 @@ export const baseEnvSchema = z.object({
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
+  /** Lowest level also sent to the shared `system.logs` exchange; `silent` sends none */
+  LOG_SHIP_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .default('info'),
   DATABASE_URL: z
     .string()
     .url()

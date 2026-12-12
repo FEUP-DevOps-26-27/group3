@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { randomUUID } from 'node:crypto';
 import { CORRELATION_ID_HEADER } from '../logging/correlation-id';
-import type { Envelope } from './messages';
+import { levelName, type LogEntry } from '../logging/log-shipping';
+import { Exchanges, type Envelope } from './messages';
 
 export const MESSAGING_EXCHANGE = Symbol('MESSAGING_EXCHANGE');
 
@@ -27,6 +28,41 @@ export class MessagingService {
     config: ConfigService,
   ) {
     this.serviceName = config.getOrThrow<string>('SERVICE_NAME');
+  }
+
+  /**
+   * Sends a log line to Group 4's `system.logs` exchange, with routing key
+   * `g3.<service>.<level>`, e.g. `g3.billing.error`. Only while connected,
+   * and without waiting: a log must never queue up in memory or block.
+   */
+  publishLog(entry: LogEntry): void {
+    if (!this.isConnected()) {
+      return;
+    }
+    const level = levelName(entry);
+    const envelope: Envelope<LogEntry> = {
+      eventId: randomUUID(),
+      type: 'LogEntry',
+      version: 1,
+      occurredAt: new Date(Number(entry.time) || Date.now()).toISOString(),
+      source: this.serviceName,
+      data: entry,
+    };
+    this.amqp
+      .publish(
+        Exchanges.SYSTEM_LOGS,
+        `g3.${this.serviceName}.${level}`,
+        envelope,
+        {
+          contentType: 'application/json',
+          type: 'LogEntry',
+          appId: this.serviceName,
+        },
+      )
+      .catch(() => {
+        // Dropped: stdout still has the line, and logging the failure would
+        // only send another line here.
+      });
   }
 
   /** True while the connection to the broker is open. */
