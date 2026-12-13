@@ -11,15 +11,37 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
+import type { IncomingMessage } from 'node:http';
 import type { Request } from 'express';
 import { ApiProblem } from '../openapi/api-problem';
 
-/** Who is calling, as the verified token says. */
+/**
+ * Who is calling: a user, as the verified token says, or another group's
+ * service on the internal listener.
+ */
 export interface Caller {
-  /** The token's `sub`: the user's id */
+  /** The token's `sub`: the user's id. Empty for a service */
   userId: string;
+  /** The token's roles. None for a service */
   roles: string[];
+  /** Set for a service call: its `X-Service-Name`, e.g. `events` */
+  service?: string;
+}
+
+/** Header other groups' services send on the internal listener. */
+export const SERVICE_NAME_HEADER = 'x-service-name';
+
+const INTERNAL = Symbol('g3:internal-listener');
+
+/** Marks a request as received on the internal listener. */
+export function markInternal(req: IncomingMessage): void {
+  (req as IncomingMessage & { [INTERNAL]?: true })[INTERNAL] = true;
+}
+
+/** True for a request received on the internal listener. */
+export function isInternal(req: IncomingMessage): boolean {
+  return (req as IncomingMessage & { [INTERNAL]?: true })[INTERNAL] === true;
 }
 
 /** Checks a token and returns its caller, or throws if it is not valid. */
@@ -35,6 +57,12 @@ export const BEARER_AUTH = 'bearer';
 export interface AccessRule {
   /** The caller needs at least one of these roles */
   roles?: string[];
+  /**
+   * Services also let in, without a token, by their `X-Service-Name`. Only
+   * on the internal listener, which is never published: on the public one
+   * anyone could send the header.
+   */
+  services?: string[];
 }
 
 const ACCESS_RULE = 'g3:access-rule';
@@ -49,7 +77,8 @@ function bearerToken(req: Request): string | undefined {
 /**
  * Lets a request through only with a valid token from the Gateway, and, if
  * the rule names roles, only for a caller with one of them. Headers such as
- * `X-User-Id` are ignored: anyone can send them.
+ * `X-User-Id` are ignored: anyone can send them. On the internal listener, a
+ * service the rule names may call with its `X-Service-Name` instead.
  */
 @Injectable()
 export class AccessGuard implements CanActivate {
@@ -65,6 +94,15 @@ export class AccessGuard implements CanActivate {
         context.getClass(),
       ]) ?? {};
     const req = context.switchToHttp().getRequest<RequestWithCaller>();
+    const service = req.headers[SERVICE_NAME_HEADER];
+    if (
+      typeof service === 'string' &&
+      isInternal(req) &&
+      (rule.services ?? []).includes(service)
+    ) {
+      req.caller = { userId: '', roles: [], service };
+      return true;
+    }
     const token = bearerToken(req);
     if (!token) {
       throw new UnauthorizedException('The request has no bearer token');
@@ -90,6 +128,15 @@ export const Access = (rule: AccessRule = {}) =>
     UseGuards(AccessGuard),
     ApiBearerAuth(BEARER_AUTH),
     ApiProblem(401, 'No token, or the token is not valid'),
+    ...(rule.services?.length
+      ? [
+          ApiHeader({
+            name: 'X-Service-Name',
+            required: false,
+            description: `Internal listener only: ${rule.services.join(', ')} may call without a token`,
+          }),
+        ]
+      : []),
   );
 
 /** The caller the guard verified. Use it only on routes with `@Access`. */

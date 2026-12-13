@@ -1,6 +1,7 @@
 // Shared infrastructure for both services.
 export * from './auth/access';
 export * from './auth/auth.module';
+export * from './auth/internal-listener';
 export * from './auth/jwks-token-verifier';
 export * from './config/env.schema';
 export * from './database/database.check';

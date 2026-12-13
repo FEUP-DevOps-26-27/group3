@@ -48,3 +48,18 @@ npm run prisma:migrate:billing -- --name <change>     # after editing the billin
 In Docker, each service applies its pending migrations when it starts.
 
 **Least privilege.** Each database has two users. The schema owner (e.g. `billing`) runs the migrations, through `MIGRATION_DATABASE_URL`. The service itself connects as `<service>_app` (`DATABASE_URL`), which can read and write rows but cannot create, alter or drop anything. The app user is created by `postgres/create-app-user.sh` when the database volume is first created, so an older volume needs `docker compose down -v` once. In billing, invoices, credit notes and refunds are also append-only: database triggers refuse any update or delete, whoever connects.
+
+## Calls from other groups' services
+
+Users reach us through Group 4's Gateway with a JWT, which every protected
+route verifies. Other groups' services call some routes directly, with only an
+`X-Service-Name` header, as Groups 2 and 5 also do. Anyone could send that
+header, so ticketing accepts it only on a second port, `INTERNAL_PORT` (8091
+in compose), which is never published: only services on the same Docker
+network reach it. The public port ignores the header.
+
+| Route | Service | Header |
+|---|---|---|
+| `GET /ticketing/events/{eventId}/sales` | Events (Group 2) | `X-Service-Name: events` |
+
+Group 2 points its `TICKETS_API_URL` at `http://<ticketing host>:8091`.

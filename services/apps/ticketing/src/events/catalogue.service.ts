@@ -16,6 +16,8 @@ import type { Availability, Sales, SetTicketTypes } from './catalogue.schemas';
 import { EventCopyService } from './event-copy.service';
 
 export const PROMOTER_ROLE = 'promoter';
+/** `X-Service-Name` of Group 2's Events service */
+export const EVENTS_SERVICE = 'events';
 
 export function availableOf(
   type: Pick<TicketType, 'quantity' | 'sold' | 'returned' | 'held'>,
@@ -67,7 +69,7 @@ export class CatalogueService {
     if (!event) {
       throw new NotFoundException(`Unknown event ${eventId}`);
     }
-    this.assertOwner(caller, event);
+    if (caller.service !== EVENTS_SERVICE) this.assertOwner(caller, event);
     return this.salesOf(event, event.ticketTypes);
   }
 
