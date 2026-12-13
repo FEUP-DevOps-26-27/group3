@@ -22,17 +22,16 @@ describe('MessagingService', () => {
     await service.publish(
       'PaymentCaptured',
       { paymentId: 'p-1' },
-      { eventId: 'e-1' },
+      { messageId: 'e-1' },
     );
     expect(amqp.publish).toHaveBeenCalledWith(
       'billing.events',
       'PaymentCaptured',
       expect.objectContaining({
-        eventId: 'e-1',
+        messageId: 'e-1',
         type: 'PaymentCaptured',
-        version: 1,
-        source: 'billing',
-        data: { paymentId: 'p-1' },
+        schemaVersion: 1,
+        payload: { paymentId: 'p-1' },
       }),
       expect.objectContaining({ persistent: true, messageId: 'e-1' }),
     );

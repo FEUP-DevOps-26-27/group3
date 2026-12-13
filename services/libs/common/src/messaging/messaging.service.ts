@@ -34,13 +34,14 @@ export class MessagingService {
    * Sends a log line to Group 4's `system.logs` exchange, with routing key
    * `g3.<service>.<level>`, e.g. `g3.billing.error`. Only while connected,
    * and without waiting: a log must never queue up in memory or block.
+   * Group 4 is its only reader, so it uses their guide's envelope.
    */
   publishLog(entry: LogEntry): void {
     if (!this.isConnected()) {
       return;
     }
     const level = levelName(entry);
-    const envelope: Envelope<LogEntry> = {
+    const envelope = {
       eventId: randomUUID(),
       type: 'LogEntry',
       version: 1,
