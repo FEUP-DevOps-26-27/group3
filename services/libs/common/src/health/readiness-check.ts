@@ -7,6 +7,11 @@ export interface ReadinessCheck {
   readonly name: string;
   /** Resolves to true when the dependency is reachable. Must not throw */
   isReady(): Promise<boolean>;
+  /**
+   * False for a dependency the service can work without for a while: it is
+   * reported, but does not make the service unready. Default true.
+   */
+  readonly critical?: boolean;
 }
 
 /** Token under which HealthModule provides the list of checks */

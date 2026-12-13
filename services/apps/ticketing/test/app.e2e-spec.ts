@@ -36,14 +36,14 @@ describe('TicketingModule (e2e)', () => {
 
   it('refuses a request without a token with 401', () => {
     return request(app.getHttpServer())
-      .get('/ticketing/tickets/me')
+      .get('/tickets/me')
       .expect(401)
       .expect('content-type', /application\/problem\+json/);
   });
 
   it('ignores identity headers sent without a token', () => {
     return request(app.getHttpServer())
-      .get('/ticketing/tickets/me')
+      .get('/tickets/me')
       .set('X-User-Id', 'u-1')
       .set('X-User-Roles', 'client')
       .expect(401);

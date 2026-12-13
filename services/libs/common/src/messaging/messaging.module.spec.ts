@@ -23,7 +23,10 @@ describe('MessagingModule', () => {
             }),
           ],
         }),
-        MessagingModule.forRoot({ exchange: 'test.events' }),
+        MessagingModule.forRoot({
+          exchange: 'test.events',
+          queuePrefix: 'g3.ticketing',
+        }),
         HealthModule.forRoot({ checks: [BrokerReadinessCheck] }),
       ],
     }).compile();
@@ -35,9 +38,9 @@ describe('MessagingModule', () => {
     await app.close();
   });
 
-  it('is not ready while the broker is unreachable', async () => {
+  it('stays ready, and reports the broker down, while it is unreachable', async () => {
     await request(app.getHttpServer())
       .get('/health/ready')
-      .expect(503, { status: 'DOWN', checks: { broker: 'DOWN' } });
+      .expect(200, { status: 'UP', checks: { broker: 'DOWN' } });
   });
 });

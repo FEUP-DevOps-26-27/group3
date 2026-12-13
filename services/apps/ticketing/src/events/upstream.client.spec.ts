@@ -75,4 +75,41 @@ describe('UpstreamClient', () => {
     await expect(client({}).fetchVenue('p-1')).resolves.toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('retries a 5xx and returns the answer that follows', async () => {
+    fetchMock.mockReturnValueOnce(reply(503, {})).mockReturnValueOnce(
+      reply(200, {
+        name: 'Coliseu',
+        address: { street: 'Rua 1', postalCode: '4000-385', city: 'Porto' },
+      }),
+    );
+    await expect(
+      client({ PLACES_URL: 'http://places' }).fetchVenue('p-1'),
+    ).resolves.toMatchObject({ city: 'Porto' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a 4xx', async () => {
+    fetchMock.mockReturnValue(reply(403, {}));
+    await client({ PLACES_URL: 'http://places' }).fetchVenue('p-1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops calling a dependency that keeps failing', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+    try {
+      fetchMock.mockImplementation(() => reply(503, {}));
+      const c = client({ PLACES_URL: 'http://places' });
+      for (let i = 0; i < 5; i++) {
+        const lookup = c.fetchVenue('p-1');
+        await jest.runAllTimersAsync();
+        await expect(lookup).resolves.toBeUndefined();
+      }
+      const calls = fetchMock.mock.calls.length;
+      await expect(c.fetchVenue('p-1')).resolves.toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(calls);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

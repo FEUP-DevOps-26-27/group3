@@ -56,10 +56,8 @@ export const IdempotencyKeyHeader = () =>
       'Chosen by the client; a retry with the same key returns the first result (FR-11)',
   });
 
-// TODO: Group 4's gateway routes `/payments/*` to us, not
-// `/billing/payments/*`. Align with them.
 @ApiTags('Payments')
-@Controller('billing/payments')
+@Controller('payments')
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
@@ -71,7 +69,7 @@ export class PaymentsController {
     summary:
       'Pays for a reservation: authorises the total; tickets follow asynchronously',
     description:
-      'Answers once the amount is authorised. Poll `GET /ticketing/reservations/{id}` until it is CONFIRMED. With the fake provider, a token starting with `tok_decline` is declined.',
+      'Answers once the amount is authorised. Poll `GET /reservations/{id}` until it is CONFIRMED. With the fake provider, a token starting with `tok_decline` is declined.',
   })
   @ApiBody({ schema: openApiSchema(authorisePaymentSchema, 'input') })
   @ApiAcceptedResponse({ schema: openApiSchema(paymentSchema) })

@@ -6,7 +6,11 @@ import {
   messageContext,
   readEnvelope,
 } from './messages';
-import { retryThenDeadLetter } from './on-message.decorator';
+import {
+  OnMessage,
+  queuesWithPrefix,
+  retryThenDeadLetter,
+} from './on-message.decorator';
 
 function delivery(
   content: string,
@@ -31,6 +35,24 @@ describe('readEnvelope', () => {
   it('reads the shared envelope', () => {
     expect(readEnvelope(Buffer.from(envelope)).payload).toEqual({
       paymentId: 'p-1',
+    });
+  });
+
+  it("reads Group 4's envelope", () => {
+    const g4 = JSON.stringify({
+      eventId: 'm-2',
+      type: 'UserRegistered',
+      version: 2,
+      occurredAt: '2026-12-20T21:00:00.000Z',
+      source: 'users',
+      data: { userId: 'u-1' },
+    });
+    expect(readEnvelope(Buffer.from(g4))).toEqual({
+      messageId: 'm-2',
+      type: 'UserRegistered',
+      occurredAt: '2026-12-20T21:00:00.000Z',
+      schemaVersion: 2,
+      payload: { userId: 'u-1' },
     });
   });
 
@@ -92,5 +114,18 @@ describe('retryThenDeadLetter', () => {
     const message = delivery('not json');
     await handle(message, new InvalidMessageError('Message is not valid JSON'));
     expect(channel.nack).toHaveBeenCalledWith(message, false, false);
+  });
+});
+
+describe('OnMessage', () => {
+  it('registers the queue under its prefix, for its dead-letter queue', () => {
+    OnMessage({ exchange: 'events', type: 'X', queue: 'g3.billing.test-x' });
+    expect(queuesWithPrefix('g3.billing')).toContain('g3.billing.test-x');
+  });
+
+  it("refuses a queue outside the group's prefixes", () => {
+    expect(() =>
+      OnMessage({ exchange: 'events', type: 'X', queue: 'billing.X' }),
+    ).toThrow(/must start with/);
   });
 });

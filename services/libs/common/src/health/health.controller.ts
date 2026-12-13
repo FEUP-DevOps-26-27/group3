@@ -43,10 +43,12 @@ export class HealthController {
   async ready(
     @Res({ passthrough: true }) res: Response,
   ): Promise<HealthReport> {
+    const critical = this.checks.filter((check) => check.critical !== false);
+    const optional = this.checks.filter((check) => check.critical === false);
     let result: HealthCheckResult;
     try {
       result = await this.health.check(
-        this.checks.map((check) => async () => {
+        critical.map((check) => async () => {
           const indicator = this.indicator.check(check.name);
           return (await check.isReady()) ? indicator.up() : indicator.down();
         }),
@@ -58,7 +60,11 @@ export class HealthController {
       result = error.getResponse() as HealthCheckResult;
       res.status(HttpStatus.SERVICE_UNAVAILABLE);
     }
-    return toReport(result);
+    const report = toReport(result);
+    for (const check of optional) {
+      report.checks![check.name] = (await check.isReady()) ? 'UP' : 'DOWN';
+    }
+    return report;
   }
 }
 

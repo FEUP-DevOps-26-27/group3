@@ -4,7 +4,7 @@ import { CORRELATION_ID_HEADER } from '../logging/correlation-id';
 /**
  * Exchanges we publish on or read from (design doc, section 4.3). Each
  * producer owns one durable topic exchange and uses the message type as
- * routing key.
+ * routing key. They exist on Group 4's broker: we only declare our own.
  */
 export const Exchanges = {
   TICKETING: 'ticketing.events',
@@ -13,19 +13,32 @@ export const Exchanges = {
   EVENTS: 'events',
   /** Places (Group 5) */
   PLACES: 'places',
+  /** Log events, read by Group 4 only */
+  SYSTEM_LOGS: 'system.logs',
 } as const;
 
 /**
- * The body of every message, shared with the other groups: common fields
- * at the top, the message's own data in `payload`.
+ * Group 4's broker only lets each service create queues and exchanges
+ * starting with its prefix; dead letters go to `<prefix>.dlx`.
+ */
+export const QueuePrefixes = {
+  TICKETING: 'g3.ticketing',
+  BILLING: 'g3.billing',
+} as const;
+
+/**
+ * The body of every message, as agreed with Groups 1, 2 and 5: common
+ * fields at the top, the message's own data in `payload`. Group 2 publishes
+ * it and Group 1 reads it, so we keep it rather than Group 4's suggestion.
  */
 export interface Envelope<T = unknown> {
-  /** UUID v4, unique per message; use it to spot duplicates */
+  /** UUID, unique per message; use it to spot duplicates */
   messageId: string;
   /** Same as the routing key, e.g. `TicketsIssued` */
   type: string;
   /** ISO 8601, UTC, with milliseconds */
   occurredAt: string;
+  /** Version of the payload's schema, bumped on breaking changes */
   schemaVersion: number;
   payload: T;
 }
@@ -34,8 +47,9 @@ export interface Envelope<T = unknown> {
 export class InvalidMessageError extends Error {}
 
 /**
- * Reads the envelope of a message. A JSON object without `payload` (from a
- * group that does not wrap its messages) is taken as the payload itself.
+ * Reads the envelope of a message. Also reads the envelope of Group 4's
+ * guide (`eventId`, `version`, `data`), and takes a JSON object with
+ * neither `payload` nor `data` as the payload itself.
  */
 export function readEnvelope(content: Buffer): Partial<Envelope> {
   let body: unknown;
@@ -47,7 +61,24 @@ export function readEnvelope(content: Buffer): Partial<Envelope> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new InvalidMessageError('Message is not a JSON object');
   }
-  return 'payload' in body ? (body as Partial<Envelope>) : { payload: body };
+  if ('payload' in body) return body as Partial<Envelope>;
+  if ('data' in body) {
+    const g4 = body as {
+      eventId?: string;
+      type?: string;
+      occurredAt?: string;
+      version?: number;
+      data: unknown;
+    };
+    return {
+      messageId: g4.eventId,
+      type: g4.type,
+      occurredAt: g4.occurredAt,
+      schemaVersion: g4.version,
+      payload: g4.data,
+    };
+  }
+  return { payload: body };
 }
 
 /** What a handler may want to know besides the payload. */

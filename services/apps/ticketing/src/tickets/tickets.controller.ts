@@ -26,7 +26,7 @@ import {
 import { TicketsService } from './tickets.service';
 
 @ApiTags('Tickets')
-@Controller('ticketing/tickets')
+@Controller('tickets')
 export class TicketsController {
   constructor(private readonly tickets: TicketsService) {}
 

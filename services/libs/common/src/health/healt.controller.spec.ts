@@ -21,6 +21,11 @@ class DownCheck implements ReadinessCheck {
   }
 }
 
+@Injectable()
+class OptionalDownCheck extends DownCheck {
+  readonly critical = false;
+}
+
 async function appWith(
   checks: HealthModuleOptions['checks'],
 ): Promise<INestApplication<App>> {
@@ -61,6 +66,16 @@ describe('HealthController', () => {
       .get('/health/ready')
       .expect(503, {
         status: 'DOWN',
+        checks: { database: 'UP', broker: 'DOWN' },
+      });
+  });
+
+  it('reports a non-critical dependency without becoming unready', async () => {
+    app = await appWith([UpCheck, OptionalDownCheck]);
+    await request(app.getHttpServer())
+      .get('/health/ready')
+      .expect(200, {
+        status: 'UP',
         checks: { database: 'UP', broker: 'DOWN' },
       });
   });

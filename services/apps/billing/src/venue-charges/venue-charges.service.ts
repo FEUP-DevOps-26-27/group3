@@ -39,7 +39,6 @@ const bookingConfirmed = z.object({
   bookingId: z.string().min(1),
   eventId: z.string().min(1),
   promoterId: z.string().min(1),
-  venueManagerId: z.string().min(1),
   lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   amount: z.union([
     z.string().regex(/^\d+(\.\d{1,2})?$/),
@@ -63,12 +62,13 @@ export class VenueChargesService {
     private readonly payments: PaymentsService,
   ) {}
 
-  async getMyVenueCharges(
+  /** A promoter's own charges, or every charge for an admin. */
+  async getVenueCharges(
     caller: Caller,
     query: MyVenueChargesQuery,
   ): Promise<VenueChargePage> {
     const where: Prisma.VenueChargeWhereInput = {
-      promoterId: caller.userId,
+      ...(!caller.roles.includes('admin') && { promoterId: caller.userId }),
       ...(query.status && { status: query.status }),
       ...(query.eventId && { eventId: query.eventId }),
     };
@@ -199,7 +199,7 @@ export class VenueChargesService {
   @OnMessage({
     exchange: Exchanges.PLACES,
     type: MessageTypes.BookingConfirmed,
-    queue: `billing.${MessageTypes.BookingConfirmed}`,
+    queue: `g3.billing.${MessageTypes.BookingConfirmed}`,
   })
   async handleBookingConfirmed(
     payload: unknown,
@@ -254,7 +254,6 @@ export class VenueChargesService {
             bookingId: booking.bookingId,
             eventId: booking.eventId,
             promoterId: booking.promoterId,
-            venueManagerId: booking.venueManagerId,
             lastDay: dayOf(booking.lastDay),
             amount,
             credit,
@@ -295,7 +294,7 @@ export class VenueChargesService {
   @OnMessage({
     exchange: Exchanges.PLACES,
     type: MessageTypes.BookingCancelled,
-    queue: `billing.${MessageTypes.BookingCancelled}`,
+    queue: `g3.billing.${MessageTypes.BookingCancelled}`,
   })
   async handleBookingCancelled(payload: unknown): Promise<void> {
     const { bookingId } = parsePayload(bookingCancelled, payload);

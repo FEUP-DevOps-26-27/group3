@@ -1,54 +1,162 @@
 {
+  "rabbit_version": "3.13.7",
   "users": [
     {
-      "name": "guest",
-      "password_hash": "MNAhI71FIdI13H2N9SK5TaGWQuQycfUtqFofIgmzZdXiF53b",
-      "hashing_algorithm": "rabbit_password_hashing_sha256",
-      "tags": ["administrator"]
+      "name": "dcn_admin",
+      "password": "local-dev-password",
+      "tags": [
+        "administrator"
+      ]
+    },
+    {
+      "name": "g3-ticketing",
+      "password": "local-g3-ticketing-password",
+      "tags": [],
+      "limits": {
+        "max-connections": 10,
+        "max-channels": 50
+      }
+    },
+    {
+      "name": "g3-billing",
+      "password": "local-g3-billing-password",
+      "tags": [],
+      "limits": {
+        "max-connections": 10,
+        "max-channels": 50
+      }
     }
   ],
-  "vhosts": [{ "name": "/" }],
+  "vhosts": [
+    {
+      "name": "/"
+    }
+  ],
   "permissions": [
-    { "user": "guest", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" }
+    {
+      "user": "dcn_admin",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    },
+    {
+      "user": "g3-ticketing",
+      "vhost": "/",
+      "configure": "^(g3\\.ticketing\\..+|ticketing\\.events)$",
+      "write": "^(g3\\.ticketing\\..+|ticketing\\.events|system\\.logs)$",
+      "read": "^(g3\\.ticketing\\..+|reviews|events|ticketing\\.events|billing\\.events|places)$"
+    },
+    {
+      "user": "g3-billing",
+      "vhost": "/",
+      "configure": "^(g3\\.billing\\..+|billing\\.events)$",
+      "write": "^(g3\\.billing\\..+|billing\\.events|system\\.logs)$",
+      "read": "^(g3\\.billing\\..+|reviews|events|ticketing\\.events|billing\\.events|places)$"
+    }
   ],
   "exchanges": [
     {
-      "name": "dead-letters",
+      "name": "reviews",
       "vhost": "/",
-      "type": "fanout",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "ticketing.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "billing.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "places",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "system.logs",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "g3.ticketing.dlx",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "g3.billing.dlx",
+      "vhost": "/",
+      "type": "direct",
       "durable": true,
       "auto_delete": false,
       "internal": false,
       "arguments": {}
     }
   ],
-  "queues": [
-    {
-      "name": "dead-letters",
-      "vhost": "/",
-      "durable": true,
-      "auto_delete": false,
-      "arguments": { "x-queue-type": "quorum" }
-    }
-  ],
-  "bindings": [
-    {
-      "source": "dead-letters",
-      "vhost": "/",
-      "destination": "dead-letters",
-      "destination_type": "queue",
-      "routing_key": "",
-      "arguments": {}
-    }
-  ],
   "policies": [
     {
-      "name": "dead-letter",
       "vhost": "/",
-      "pattern": "^(?!dead-letters$)",
+      "name": "dcn-g3-ticketing",
+      "pattern": "^g3\\.ticketing\\.",
       "apply-to": "queues",
-      "priority": 0,
-      "definition": { "dead-letter-exchange": "dead-letters" }
+      "priority": 10,
+      "definition": {
+        "max-length": 10000,
+        "max-length-bytes": 52428800,
+        "overflow": "reject-publish",
+        "message-ttl": 604800000
+      }
+    },
+    {
+      "vhost": "/",
+      "name": "dcn-g3-billing",
+      "pattern": "^g3\\.billing\\.",
+      "apply-to": "queues",
+      "priority": 10,
+      "definition": {
+        "max-length": 10000,
+        "max-length-bytes": 52428800,
+        "overflow": "reject-publish",
+        "message-ttl": 604800000
+      }
     }
-  ]
+  ],
+  "queues": [],
+  "bindings": []
 }

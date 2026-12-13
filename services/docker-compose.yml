@@ -11,8 +11,11 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8081
-      DATABASE_URL: postgresql://ticketing:ticketing@ticketing-db:5432/ticketing
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      # Least privilege: the service reads and writes rows as ticketing_app;
+      # only the migrations run as the schema owner.
+      DATABASE_URL: postgresql://ticketing_app:ticketing_app@ticketing-db:5432/ticketing
+      MIGRATION_DATABASE_URL: postgresql://ticketing:ticketing@ticketing-db:5432/ticketing
+      RABBITMQ_URL: amqp://g3-ticketing:local-g3-ticketing-password@rabbitmq:5672
       # Group 4's gateway, started on the host from their repo
       GATEWAY_URL: http://host.docker.internal:8080
       JWT_ISSUER: http://localhost:8080
@@ -40,8 +43,11 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8082
-      DATABASE_URL: postgresql://billing:billing@billing-db:5432/billing
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      # Least privilege: the service reads and writes rows as billing_app;
+      # only the migrations run as the schema owner.
+      DATABASE_URL: postgresql://billing_app:billing_app@billing-db:5432/billing
+      MIGRATION_DATABASE_URL: postgresql://billing:billing@billing-db:5432/billing
+      RABBITMQ_URL: amqp://g3-billing:local-g3-billing-password@rabbitmq:5672
       # Group 4's gateway, started on the host from their repo
       GATEWAY_URL: http://host.docker.internal:8080
       JWT_ISSUER: http://localhost:8080
@@ -68,8 +74,11 @@ services:
       POSTGRES_USER: ticketing
       POSTGRES_PASSWORD: ticketing
       POSTGRES_DB: ticketing
+      APP_DB_USER: ticketing_app
+      APP_DB_PASSWORD: ticketing_app
     volumes:
       - ticketing-db-data:/var/lib/postgresql
+      - ./postgres/create-app-user.sh:/docker-entrypoint-initdb.d/10-create-app-user.sh:ro
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', 'ticketing', '-d', 'ticketing']
       interval: 5s
@@ -84,15 +93,18 @@ services:
       POSTGRES_USER: billing
       POSTGRES_PASSWORD: billing
       POSTGRES_DB: billing
+      APP_DB_USER: billing_app
+      APP_DB_PASSWORD: billing_app
     volumes:
       - billing-db-data:/var/lib/postgresql
+      - ./postgres/create-app-user.sh:/docker-entrypoint-initdb.d/10-create-app-user.sh:ro
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', 'billing', '-d', 'billing']
       interval: 5s
       retries: 10
 
-  # Local stand-in: the shared broker is run by Group 4. Like theirs, it
-  # dead-letters rejected messages to the `dead-letters` queue.
+  # Local copy of Group 4's shared broker (same users, permissions
+  # and exchanges). Web UI login: dcn_admin / local-dev-password.
   rabbitmq:
     container_name: rabbitmq
     image: rabbitmq:4.4.1-management-alpine
@@ -100,9 +112,6 @@ services:
     ports:
       - '5672:5672'
       - '15672:15672' # management UI
-    environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-group3.conf:ro

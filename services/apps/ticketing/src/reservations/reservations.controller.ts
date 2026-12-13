@@ -33,7 +33,7 @@ import {
 import { ReservationsService } from './reservations.service';
 
 @ApiTags('Reservations')
-@Controller('ticketing/reservations')
+@Controller('reservations')
 export class ReservationsController {
   constructor(private readonly reservations: ReservationsService) {}
 

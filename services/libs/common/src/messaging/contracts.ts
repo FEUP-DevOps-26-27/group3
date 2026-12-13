@@ -125,7 +125,6 @@ export interface BookingConfirmed {
   bookingId: string;
   eventId: string;
   promoterId: string;
-  venueManagerId: string;
   lastDay: string;
   amount: string;
   replacesBookingId?: string;

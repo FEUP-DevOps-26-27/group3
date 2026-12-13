@@ -1,8 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { CircuitBreaker, CircuitOpenError, withRetry } from '@app/common';
 import { z } from 'zod';
 
-export const UPSTREAM_TIMEOUT_MS = 3000;
+/** Per attempt; with the retries a lookup gives up after about 7 s. */
+export const UPSTREAM_TIMEOUT_MS = 2000;
+export const UPSTREAM_ATTEMPTS = 3;
+
+/** A failure worth retrying: no answer, a timeout, a 5xx or a 429. */
+class UpstreamUnavailableError extends Error {}
 
 const SERVICE_HEADERS = {
   'X-Service-Name': 'tickets',
@@ -50,10 +56,24 @@ export class UpstreamClient {
   private readonly logger = new Logger(UpstreamClient.name);
   private readonly eventsUrl?: string;
   private readonly placesUrl?: string;
+  /** One per dependency, so Places being down does not block Events */
+  private readonly breakers = new Map<string, CircuitBreaker>();
 
   constructor(config: ConfigService) {
     this.eventsUrl = config.get<string>('EVENTS_URL');
     this.placesUrl = config.get<string>('PLACES_URL');
+  }
+
+  private breakerFor(baseUrl: string): CircuitBreaker {
+    let breaker = this.breakers.get(baseUrl);
+    if (!breaker) {
+      breaker = new CircuitBreaker(baseUrl, {
+        onStateChange: (state, name) =>
+          this.logger.warn({ upstream: name, state, msg: 'Circuit changed' }),
+      });
+      this.breakers.set(baseUrl, breaker);
+    }
+    return breaker;
   }
 
   async fetchEvent(eventId: string): Promise<UpstreamEvent | undefined> {
@@ -94,6 +114,12 @@ export class UpstreamClient {
     };
   }
 
+  /**
+   * GETs a resource from another group, with a timeout per attempt, retries
+   * with backoff for failures that may pass, and a circuit breaker per
+   * dependency. Gives undefined when the resource is missing or the
+   * dependency cannot answer: callers then work from their local copy.
+   */
   private async get(
     baseUrl: string | undefined,
     path: string,
@@ -103,22 +129,42 @@ export class UpstreamClient {
     }
     const url = `${baseUrl.replace(/\/$/, '')}${path}`;
     try {
-      const response = await fetch(url, {
+      return await this.breakerFor(baseUrl).call(() =>
+        withRetry(() => this.fetchOnce(url), {
+          attempts: UPSTREAM_ATTEMPTS,
+          isRetryable: (error) => error instanceof UpstreamUnavailableError,
+        }),
+      );
+    } catch (err) {
+      this.logger.warn({
+        url,
+        err: err instanceof CircuitOpenError ? err.message : err,
+        msg: 'Upstream call failed',
+      });
+      return undefined;
+    }
+  }
+
+  /** One attempt. A 4xx other than 429 is an answer, not a failure. */
+  private async fetchOnce(url: string): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await fetch(url, {
         headers: SERVICE_HEADERS,
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
-      if (!response.ok) {
-        this.logger.warn({
-          url,
-          status: response.status,
-          msg: 'Upstream call failed',
-        });
-        return undefined;
-      }
-      return await response.json();
     } catch (err) {
-      this.logger.warn({ url, err, msg: 'Upstream call failed' });
-      return undefined;
+      throw new UpstreamUnavailableError(`No answer from ${url}`, {
+        cause: err,
+      });
     }
+    if (response.ok) {
+      return response.json();
+    }
+    if (response.status >= 500 || response.status === 429) {
+      throw new UpstreamUnavailableError(`${url} answered ${response.status}`);
+    }
+    this.logger.warn({ url, status: response.status, msg: 'Upstream refused' });
+    return undefined;
   }
 }

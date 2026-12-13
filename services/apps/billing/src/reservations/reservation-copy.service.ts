@@ -19,7 +19,7 @@ export class ReservationCopyService {
   @OnMessage({
     exchange: Exchanges.TICKETING,
     type: MessageTypes.ReservationCreated,
-    queue: `billing.${MessageTypes.ReservationCreated}`,
+    queue: `g3.billing.${MessageTypes.ReservationCreated}`,
   })
   async handleReservationCreated(payload: unknown): Promise<void> {
     const reservation = parsePayload(reservationCreated, payload);
@@ -38,7 +38,7 @@ export class ReservationCopyService {
   @OnMessage({
     exchange: Exchanges.TICKETING,
     type: MessageTypes.ReservationExpired,
-    queue: `billing.${MessageTypes.ReservationExpired}`,
+    queue: `g3.billing.${MessageTypes.ReservationExpired}`,
   })
   async handleReservationExpired(payload: unknown): Promise<void> {
     await this.end(payload);
@@ -47,7 +47,7 @@ export class ReservationCopyService {
   @OnMessage({
     exchange: Exchanges.TICKETING,
     type: MessageTypes.ReservationCancelled,
-    queue: `billing.${MessageTypes.ReservationCancelled}`,
+    queue: `g3.billing.${MessageTypes.ReservationCancelled}`,
   })
   async handleReservationCancelled(payload: unknown): Promise<void> {
     await this.end(payload);

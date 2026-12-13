@@ -15,7 +15,7 @@ const venue = {
 function delivery(occurredAt: string): ConsumeMessage {
   return {
     content: Buffer.from(
-      JSON.stringify({ messageId: 'm-1', occurredAt, payload: {} }),
+      JSON.stringify({ eventId: 'm-1', occurredAt, data: {} }),
     ),
     fields: { routingKey: 'EventPostponed', exchange: 'events' },
     properties: { headers: { 'x-correlation-id': 'corr-1' } },

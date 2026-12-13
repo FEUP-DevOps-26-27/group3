@@ -19,21 +19,17 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-      RABBITMQ_URL: amqp://guest:guest@localhost:5672
+      # The local copy of Group 4's broker, started below; its admin user
+      # can act for both services.
+      RABBITMQ_URL: amqp://dcn_admin:local-dev-password@localhost:5672
       # Never called in CI: the e2e tests replace the token check.
       GATEWAY_URL: http://localhost:8080
-    services:
-      # The e2e tests start the whole app, which connects to RabbitMQ.
-      rabbitmq:
-        image: rabbitmq:4.4.1-alpine
-        ports:
-          - 5672:5672
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
-          --health-interval 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v4
+      # The e2e tests start the whole app, which connects to RabbitMQ and
+      # needs the other groups' exchanges to exist, as on Group 4's broker.
+      - name: Start RabbitMQ
+        run: docker compose up -d --wait rabbitmq
       - uses: actions/setup-node@v4
         with:
           node-version: 24

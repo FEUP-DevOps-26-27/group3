@@ -84,7 +84,7 @@ export class EventCopyService {
   @OnMessage({
     exchange: Exchanges.EVENTS,
     type: MessageTypes.EventPublished,
-    queue: `ticketing.${MessageTypes.EventPublished}`,
+    queue: `g3.ticketing.${MessageTypes.EventPublished}`,
   })
   async handleEventPublished(payload: unknown): Promise<void> {
     const event = parsePayload(eventPublished, payload);
@@ -105,7 +105,7 @@ export class EventCopyService {
   @OnMessage({
     exchange: Exchanges.EVENTS,
     type: MessageTypes.EventPostponed,
-    queue: `ticketing.${MessageTypes.EventPostponed}`,
+    queue: `g3.ticketing.${MessageTypes.EventPostponed}`,
   })
   async handleEventPostponed(
     payload: unknown,
@@ -122,7 +122,7 @@ export class EventCopyService {
   @OnMessage({
     exchange: Exchanges.EVENTS,
     type: MessageTypes.EventPlaceChanged,
-    queue: `ticketing.${MessageTypes.EventPlaceChanged}`,
+    queue: `g3.ticketing.${MessageTypes.EventPlaceChanged}`,
   })
   async handleEventPlaceChanged(
     payload: unknown,
@@ -145,7 +145,7 @@ export class EventCopyService {
   @OnMessage({
     exchange: Exchanges.EVENTS,
     type: MessageTypes.EventUpdated,
-    queue: `ticketing.${MessageTypes.EventUpdated}`,
+    queue: `g3.ticketing.${MessageTypes.EventUpdated}`,
   })
   async handleEventUpdated(payload: unknown): Promise<void> {
     const change = parsePayload(eventUpdated, payload);
@@ -158,7 +158,7 @@ export class EventCopyService {
   @OnMessage({
     exchange: Exchanges.EVENTS,
     type: MessageTypes.EventCancelled,
-    queue: `ticketing.${MessageTypes.EventCancelled}`,
+    queue: `g3.ticketing.${MessageTypes.EventCancelled}`,
   })
   async handleEventCancelled(
     payload: unknown,
@@ -250,7 +250,7 @@ export class EventCopyService {
   @OnMessage({
     exchange: Exchanges.EVENTS,
     type: MessageTypes.EventCompleted,
-    queue: `ticketing.${MessageTypes.EventCompleted}`,
+    queue: `g3.ticketing.${MessageTypes.EventCompleted}`,
   })
   async handleEventCompleted(payload: unknown): Promise<void> {
     const { eventId } = parsePayload(eventEnded, payload);
