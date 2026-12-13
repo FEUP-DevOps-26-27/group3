@@ -32,6 +32,9 @@ npm run lint                 # oxlint
 ```
 
 Each service reads its port from `PORT`.
+For local development, `npm run start:ticketing` and `npm run start:billing`
+load `apps/<service>/.env` when present, otherwise they fall back to
+`apps/<service>/.env.example`.
 
 ## Database
 
