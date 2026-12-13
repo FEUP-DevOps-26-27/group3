@@ -18,14 +18,20 @@ jobs:
     name: Lint, test and build
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-      # The local copy of Group 4's broker, started below; its admin user
-      # can act for both services.
-      RABBITMQ_URL: amqp://dcn_admin:local-dev-password@localhost:5672
+      # No database runs in this job: it only has to be a valid URL.
+      DATABASE_URL: postgresql://ci@localhost:5432/ci
       # Never called in CI: the e2e tests replace the token check.
       GATEWAY_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v4
+      # Random passwords for this run only (.env, as `npm run env:init` makes
+      # locally). The broker's admin user can act for both services.
+      - name: Create the local .env
+        run: |
+          sh scripts/env-init.sh
+          . ./.env
+          echo "::add-mask::$RABBITMQ_ADMIN_PASSWORD"
+          echo "RABBITMQ_URL=amqp://dcn_admin:$RABBITMQ_ADMIN_PASSWORD@localhost:5672" >> "$GITHUB_ENV"
       # The e2e tests start the whole app, which connects to RabbitMQ and
       # needs the other groups' exchanges to exist, as on Group 4's broker.
       - name: Start RabbitMQ
@@ -61,8 +67,9 @@ jobs:
         image: postgres:19.0-alpine
         env:
           POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
           POSTGRES_DB: ci
+          # Throwaway database of this job, on localhost: no password
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -70,7 +77,7 @@ jobs:
           --health-interval 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DATABASE_URL: postgresql://ci@localhost:5432/ci
       PRISMA_CONFIG: apps/${{ matrix.service }}/prisma.config.ts
     steps:
       - uses: actions/checkout@v4

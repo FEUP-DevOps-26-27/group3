@@ -1,5 +1,7 @@
 name: g3-tickets-and-billing
 
+# The passwords come from .env (never committed): run `npm run env:init` once.
+
 services:
   ticketing:
     container_name: ticketing-service
@@ -16,9 +18,9 @@ services:
       INTERNAL_PORT: 8091
       # Least privilege: the service reads and writes rows as ticketing_app;
       # only the migrations run as the schema owner.
-      DATABASE_URL: postgresql://ticketing_app:ticketing_app@ticketing-db:5432/ticketing
-      MIGRATION_DATABASE_URL: postgresql://ticketing:ticketing@ticketing-db:5432/ticketing
-      RABBITMQ_URL: amqp://g3-ticketing:local-g3-ticketing-password@rabbitmq:5672
+      DATABASE_URL: postgresql://ticketing_app:${TICKETING_APP_DB_PASSWORD:?run npm run env:init}@ticketing-db:5432/ticketing
+      MIGRATION_DATABASE_URL: postgresql://ticketing:${TICKETING_DB_PASSWORD:?run npm run env:init}@ticketing-db:5432/ticketing
+      RABBITMQ_URL: amqp://g3-ticketing:${RABBITMQ_TICKETING_PASSWORD:?run npm run env:init}@rabbitmq:5672
       # Group 4's gateway, started on the host from their repo
       GATEWAY_URL: http://host.docker.internal:8080
       JWT_ISSUER: http://localhost:8080
@@ -48,9 +50,9 @@ services:
       PORT: 8082
       # Least privilege: the service reads and writes rows as billing_app;
       # only the migrations run as the schema owner.
-      DATABASE_URL: postgresql://billing_app:billing_app@billing-db:5432/billing
-      MIGRATION_DATABASE_URL: postgresql://billing:billing@billing-db:5432/billing
-      RABBITMQ_URL: amqp://g3-billing:local-g3-billing-password@rabbitmq:5672
+      DATABASE_URL: postgresql://billing_app:${BILLING_APP_DB_PASSWORD:?run npm run env:init}@billing-db:5432/billing
+      MIGRATION_DATABASE_URL: postgresql://billing:${BILLING_DB_PASSWORD:?run npm run env:init}@billing-db:5432/billing
+      RABBITMQ_URL: amqp://g3-billing:${RABBITMQ_BILLING_PASSWORD:?run npm run env:init}@rabbitmq:5672
       # Group 4's gateway, started on the host from their repo
       GATEWAY_URL: http://host.docker.internal:8080
       JWT_ISSUER: http://localhost:8080
@@ -75,10 +77,10 @@ services:
       - '5433:5432'
     environment:
       POSTGRES_USER: ticketing
-      POSTGRES_PASSWORD: ticketing
+      POSTGRES_PASSWORD: ${TICKETING_DB_PASSWORD:?run npm run env:init}
       POSTGRES_DB: ticketing
       APP_DB_USER: ticketing_app
-      APP_DB_PASSWORD: ticketing_app
+      APP_DB_PASSWORD: ${TICKETING_APP_DB_PASSWORD:?run npm run env:init}
     volumes:
       - ticketing-db-data:/var/lib/postgresql
       - ./postgres/create-app-user.sh:/docker-entrypoint-initdb.d/10-create-app-user.sh:ro
@@ -94,10 +96,10 @@ services:
       - '5434:5432'
     environment:
       POSTGRES_USER: billing
-      POSTGRES_PASSWORD: billing
+      POSTGRES_PASSWORD: ${BILLING_DB_PASSWORD:?run npm run env:init}
       POSTGRES_DB: billing
       APP_DB_USER: billing_app
-      APP_DB_PASSWORD: billing_app
+      APP_DB_PASSWORD: ${BILLING_APP_DB_PASSWORD:?run npm run env:init}
     volumes:
       - billing-db-data:/var/lib/postgresql
       - ./postgres/create-app-user.sh:/docker-entrypoint-initdb.d/10-create-app-user.sh:ro
@@ -107,18 +109,26 @@ services:
       retries: 10
 
   # Local copy of Group 4's shared broker (same users, permissions
-  # and exchanges). Web UI login: dcn_admin / local-dev-password.
+  # and exchanges). Web UI login: dcn_admin / RABBITMQ_ADMIN_PASSWORD in .env.
   rabbitmq:
     container_name: rabbitmq
     image: rabbitmq:4.4.1-management-alpine
     hostname: rabbitmq
+    # Fills the users' passwords in the definitions, then starts RabbitMQ
+    entrypoint: ['sh', '/etc/rabbitmq/render-definitions.sh']
+    command: ['rabbitmq-server']
+    environment:
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:?run npm run env:init}
+      RABBITMQ_TICKETING_PASSWORD: ${RABBITMQ_TICKETING_PASSWORD:?run npm run env:init}
+      RABBITMQ_BILLING_PASSWORD: ${RABBITMQ_BILLING_PASSWORD:?run npm run env:init}
     ports:
       - '5672:5672'
       - '15672:15672' # management UI
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-group3.conf:ro
-      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+      - ./rabbitmq/definitions.template.json:/etc/rabbitmq/definitions.template.json:ro
+      - ./rabbitmq/render-definitions.sh:/etc/rabbitmq/render-definitions.sh:ro
     healthcheck:
       test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
       interval: 10s
@@ -141,6 +151,9 @@ services:
     image: grafana/grafana:13.3.3
     ports:
       - '3000:3000'
+    environment:
+      # Applies when grafana-data is first created
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run npm run env:init}
     volumes:
       - grafana-data:/var/lib/grafana
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
