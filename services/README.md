@@ -1,6 +1,8 @@
 # Group 3 services: Ticketing and Billing
 
 NestJS monorepo with the two services of the Tickets and Billing subsystem.
+This is the developer guide; for what the services do, the one-command
+startup and where each practice lives, see the [root README](../README.md).
 
 | Path | What it is | Port |
 |---|---|---|
@@ -8,7 +10,9 @@ NestJS monorepo with the two services of the Tickets and Billing subsystem.
 | `apps/billing` | Payments, refunds, invoices and venue charges | 8082 |
 | `libs/common` | Shared infrastructure (imported as `@app/common`) | - |
 
-The API contracts are in `../Delivery 2/openapi/`.
+The API contracts are in `apps/<service>/openapi.json` (OpenAPI 3), written
+from the code by `npm run openapi:export`. Outside production (e.g. with
+`npm run start:*`) each service also serves Swagger UI at `/docs`.
 
 ## Requirements
 
