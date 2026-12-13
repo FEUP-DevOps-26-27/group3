@@ -43,7 +43,7 @@
     },
     {
       "id": 2,
-      "title": "5xx error ratio",
+      "title": "4xx and 5xx error ratio",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -69,7 +69,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (service) (rate(http_request_errors_total{status_code=~\"5..\"}[5m])) or sum by (service) (rate(http_requests_total[5m])) * 0) / sum by (service) (rate(http_requests_total[5m]))",
+          "expr": "(sum by (service) (rate(http_request_errors_total{status_code=~\"[45]..\"}[5m])) or sum by (service) (rate(http_requests_total[5m])) * 0) / sum by (service) (rate(http_requests_total[5m]))",
           "legendFormat": "{{service}}"
         }
       ]
