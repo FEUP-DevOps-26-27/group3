@@ -21,5 +21,7 @@ export * from './messaging/on-message.decorator';
 export * from './metrics/metrics.module';
 export * from './openapi/api-problem';
 export * from './openapi/setup-openapi';
+export * from './resilience/circuit-breaker';
+export * from './resilience/retry';
 export * from './outbox/outbox.module';
 export * from './validation/zod';
