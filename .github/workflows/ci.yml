@@ -1,9 +1,9 @@
 name: CI
 
+# Every push to any branch, and every pull request (the course's CI rule)
 on:
   pull_request:
   push:
-    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -39,7 +39,8 @@ jobs:
       - run: npm run prisma:generate
       - run: npm run lint
       - run: npm run format:check
-      - run: npm test
+      # Fails when coverage drops below 50% (coverageThreshold in jest.config.ts)
+      - run: npm run test:cov
       - run: npm run test:e2e
       - name: Build
         run: npx nest build ticketing && npx nest build billing
