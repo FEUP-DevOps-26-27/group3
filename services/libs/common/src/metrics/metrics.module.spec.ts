@@ -91,4 +91,36 @@ describe('MetricsModule', () => {
     // /metrics itself is not counted
     expect(series).toHaveLength(4);
   });
+
+  it('counts requests and errors', async () => {
+    const server = app.getHttpServer();
+    const { text: before } = await request(server).get('/metrics');
+    await request(server).get('/things/2').expect(200);
+    await request(server).get('/things/xyz').expect(400);
+    const { text } = await request(server).get('/metrics').expect(200);
+
+    const value = (metrics: string, name: string, status: number) =>
+      Number(
+        metrics
+          .split('\n')
+          .find(
+            (l) =>
+              l.startsWith(`${name}{`) &&
+              l.includes('route="/things/:id"') &&
+              l.includes(`status_code="${status}"`),
+          )
+          ?.split(' ')
+          .pop() ?? 0,
+      );
+
+    expect(
+      value(text, 'http_requests_total', 200) -
+        value(before, 'http_requests_total', 200),
+    ).toBe(1);
+    expect(
+      value(text, 'http_request_errors_total', 400) -
+        value(before, 'http_request_errors_total', 400),
+    ).toBe(1);
+    expect(value(text, 'http_request_errors_total', 200)).toBe(0);
+  });
 });

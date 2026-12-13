@@ -1,11 +1,14 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  makeCounterProvider,
   makeHistogramProvider,
   PrometheusModule,
 } from '@willsoto/nestjs-prometheus';
 import {
   HTTP_DURATION_METRIC,
+  HTTP_ERRORS_METRIC,
+  HTTP_REQUESTS_METRIC,
   HttpMetricsMiddleware,
 } from './http-metrics.middleware';
 
@@ -29,6 +32,16 @@ import {
     makeHistogramProvider({
       name: HTTP_DURATION_METRIC,
       help: 'Duration of HTTP requests in seconds',
+      labelNames: ['method', 'route', 'status_code'],
+    }),
+    makeCounterProvider({
+      name: HTTP_REQUESTS_METRIC,
+      help: 'HTTP requests handled',
+      labelNames: ['method', 'route', 'status_code'],
+    }),
+    makeCounterProvider({
+      name: HTTP_ERRORS_METRIC,
+      help: 'HTTP requests answered with a 4xx or 5xx status',
       labelNames: ['method', 'route', 'status_code'],
     }),
   ],

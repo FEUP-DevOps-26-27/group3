@@ -36,7 +36,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service, route) (rate(http_request_duration_seconds_count[5m]))",
+          "expr": "sum by (service, route) (rate(http_requests_total[5m]))",
           "legendFormat": "{{service}} {{route}}"
         }
       ]
@@ -69,7 +69,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (service) (rate(http_request_duration_seconds_count{status_code=~\"5..\"}[5m])) or sum by (service) (rate(http_request_duration_seconds_count[5m])) * 0) / sum by (service) (rate(http_request_duration_seconds_count[5m]))",
+          "expr": "(sum by (service) (rate(http_request_errors_total{status_code=~\"5..\"}[5m])) or sum by (service) (rate(http_requests_total[5m])) * 0) / sum by (service) (rate(http_requests_total[5m]))",
           "legendFormat": "{{service}}"
         }
       ]
@@ -135,7 +135,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (service, route, status_code) (rate(http_request_duration_seconds_count{status_code=~\"[45]..\"}[5m]))",
+          "expr": "sum by (service, route, status_code) (rate(http_request_errors_total[5m]))",
           "legendFormat": "{{service}} {{route}} {{status_code}}"
         }
       ]
