@@ -1,0 +1,13 @@
+# Findings gitleaks reports in the git history that are not secrets.
+# One fingerprint per finding (commit:file:rule:line), so anything new,
+# even in the same file, is still reported.
+
+# RabbitMQ's built-in guest user's password hash in the first broker
+# definitions (local development only; the file no longer has it).
+24d2bb7588ee222c40b548d5d70e8b25fbdf655a:services/rabbitmq/definitions.json:generic-api-key:5
+
+# Example token in the NestJS scaffold's CircleCI badge URL (token=abc123def456).
+147a2f98d294cc35fda6652225825ea7a1d9b668:services/README.md:generic-api-key:5
+
+# Example Idempotency-Key header (a UUID) in the Delivery 1 report's API sample.
+bab56e7c2a8f453ac3109e7c73c6a290ded0c9b5:Delivery 1/G3-Tickets-and-Billing.md:generic-api-key:626
