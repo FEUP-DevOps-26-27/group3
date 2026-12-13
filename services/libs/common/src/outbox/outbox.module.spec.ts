@@ -37,8 +37,12 @@ describe('OutboxRelay', () => {
       OUTBOX_BATCH_SIZE,
     );
     expect(messaging.publish.mock.calls).toEqual([
-      ['TicketsIssued', { a: 1 }, { eventId: 'm-1', correlationId: 'c-1' }],
-      ['IssueRefused', { b: 2 }, { eventId: 'm-2', correlationId: undefined }],
+      ['TicketsIssued', { a: 1 }, { messageId: 'm-1', correlationId: 'c-1' }],
+      [
+        'IssueRefused',
+        { b: 2 },
+        { messageId: 'm-2', correlationId: undefined },
+      ],
     ]);
     expect(tx.$executeRawUnsafe).toHaveBeenCalledWith(
       expect.stringContaining('published_at'),

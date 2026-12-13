@@ -70,8 +70,8 @@ function prefixOf(queue: string): string {
  * Handles one message type. On startup the queue is declared (durable,
  * quorum, dead-lettering to `<prefix>.dlx` with the queue's name as key)
  * and bound to the exchange with the type as routing key. The handler gets
- * the envelope's `data` and the raw message, from which `messageContext()`
- * reads the event id and correlation id.
+ * the envelope's `payload` and the raw message, from which `messageContext()`
+ * reads the message id and correlation id.
  *
  * Handlers must be idempotent (NFR-4): a message can be delivered twice.
  *

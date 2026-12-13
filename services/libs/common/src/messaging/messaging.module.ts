@@ -85,7 +85,7 @@ export class MessagingModule {
             // Start even while the broker is down; readiness says DOWN and
             // the handlers are set up once it connects.
             connectionInitOptions: { wait: false },
-            deserializer: (content: Buffer) => readEnvelope(content).data,
+            deserializer: (content: Buffer) => readEnvelope(content).payload,
           }),
         }),
       ],

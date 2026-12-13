@@ -24,23 +24,40 @@ function delivery(
 }
 
 const envelope = JSON.stringify({
-  eventId: 'm-1',
+  messageId: 'm-1',
   type: 'PaymentAuthorised',
-  version: 1,
   occurredAt: '2026-12-20T21:00:00.000Z',
-  source: 'billing',
-  data: { paymentId: 'p-1' },
+  schemaVersion: 1,
+  payload: { paymentId: 'p-1' },
 });
 
 describe('readEnvelope', () => {
   it('reads the shared envelope', () => {
-    expect(readEnvelope(Buffer.from(envelope)).data).toEqual({
+    expect(readEnvelope(Buffer.from(envelope)).payload).toEqual({
       paymentId: 'p-1',
     });
   });
 
-  it('takes a body without envelope as the data', () => {
-    expect(readEnvelope(Buffer.from('{"a":1}'))).toEqual({ data: { a: 1 } });
+  it("reads Group 4's envelope", () => {
+    const g4 = JSON.stringify({
+      eventId: 'm-2',
+      type: 'UserRegistered',
+      version: 2,
+      occurredAt: '2026-12-20T21:00:00.000Z',
+      source: 'users',
+      data: { userId: 'u-1' },
+    });
+    expect(readEnvelope(Buffer.from(g4))).toEqual({
+      messageId: 'm-2',
+      type: 'UserRegistered',
+      occurredAt: '2026-12-20T21:00:00.000Z',
+      schemaVersion: 2,
+      payload: { userId: 'u-1' },
+    });
+  });
+
+  it('takes a body without envelope as the payload', () => {
+    expect(readEnvelope(Buffer.from('{"a":1}'))).toEqual({ payload: { a: 1 } });
   });
 
   it.each(['not json', '[1]', 'null'])('refuses %s', (body) => {
@@ -55,10 +72,9 @@ describe('messageContext', () => {
     ).toEqual({
       type: 'PaymentAuthorised',
       exchange: Exchanges.BILLING,
-      eventId: 'm-1',
+      messageId: 'm-1',
       occurredAt: '2026-12-20T21:00:00.000Z',
-      version: 1,
-      source: 'billing',
+      schemaVersion: 1,
       correlationId: 'order-42',
       attempt: 1,
     });
