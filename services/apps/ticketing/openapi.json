@@ -175,13 +175,22 @@
     },
     "/ticketing/events/{eventId}/sales": {
       "get": {
-        "description": "For the promoter who owns the event. The Events service can call it with that promoter's token.",
+        "description": "For the promoter who owns the event, and for the Events service (Group 2) on the internal listener, before it changes the place or size of an event.",
         "operationId": "getEventSales",
         "parameters": [
           {
             "name": "eventId",
             "required": true,
             "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Service-Name",
+            "in": "header",
+            "description": "Internal listener only: events may call without a token",
+            "required": false,
             "schema": {
               "type": "string"
             }

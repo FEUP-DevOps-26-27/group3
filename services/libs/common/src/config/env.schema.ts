@@ -10,6 +10,14 @@ export const baseEnvSchema = z.object({
     .default('development'),
   SERVICE_NAME: z.string().min(1),
   PORT: z.coerce.number().int().positive(),
+  /**
+   * Second listener for other groups' services, on the private network
+   * only: never publish it. Unset: no internal listener.
+   */
+  INTERNAL_PORT: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number().int().positive().optional(),
+  ),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

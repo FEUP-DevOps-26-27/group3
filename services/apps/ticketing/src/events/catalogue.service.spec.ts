@@ -107,6 +107,15 @@ describe('CatalogueService', () => {
         service.getEventSales({ userId: 'pat', roles: [] }, 'e-42'),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('shows the Events service the tickets taken (Group 2)', async () => {
+      await expect(
+        service.getEventSales(
+          { userId: '', roles: [], service: 'events' },
+          'e-42',
+        ),
+      ).resolves.toMatchObject({ taken: 770 });
+    });
   });
 
   describe('setTicketTypes', () => {

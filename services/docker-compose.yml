@@ -11,6 +11,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: 8081
+      # For other groups' services on the same Docker network (X-Service-Name).
+      # Never add it to `ports`: only the token-checked port is published.
+      INTERNAL_PORT: 8091
       # Least privilege: the service reads and writes rows as ticketing_app;
       # only the migrations run as the schema owner.
       DATABASE_URL: postgresql://ticketing_app:ticketing_app@ticketing-db:5432/ticketing

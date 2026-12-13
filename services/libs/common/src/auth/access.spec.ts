@@ -6,6 +6,7 @@ import {
   AccessGuard,
   type AccessRule,
   type Caller,
+  markInternal,
   type TokenVerifier,
 } from './access';
 
@@ -22,11 +23,15 @@ const verifier: TokenVerifier = {
   },
 };
 
-function context(headers: Record<string, string>): {
+function context(
+  headers: Record<string, string>,
+  internal = false,
+): {
   context: ExecutionContext;
   request: Request & { caller?: Caller };
 } {
   const request = { headers } as unknown as Request;
+  if (internal) markInternal(request);
   return {
     request,
     context: {
@@ -87,5 +92,46 @@ describe('AccessGuard', () => {
         context({ authorization: 'bearer promoter' }).context,
       ),
     ).resolves.toBe(true);
+  });
+
+  describe('service calls', () => {
+    const rule: AccessRule = { roles: ['promoter'], services: ['events'] };
+
+    it('lets a named service in on the internal listener', async () => {
+      const { context: ctx, request } = context(
+        { 'x-service-name': 'events' },
+        true,
+      );
+      await expect(guard(rule).canActivate(ctx)).resolves.toBe(true);
+      expect(request.caller).toEqual({
+        userId: '',
+        roles: [],
+        service: 'events',
+      });
+    });
+
+    it('ignores X-Service-Name on the public listener', async () => {
+      await expect(
+        guard(rule).canActivate(
+          context({ 'x-service-name': 'events' }).context,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('refuses a service the rule does not name', async () => {
+      await expect(
+        guard(rule).canActivate(
+          context({ 'x-service-name': 'reviews' }, true).context,
+        ),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('still takes a token on the internal listener', async () => {
+      await expect(
+        guard(rule).canActivate(
+          context({ authorization: 'Bearer promoter' }, true).context,
+        ),
+      ).resolves.toBe(true);
+    });
   });
 });
