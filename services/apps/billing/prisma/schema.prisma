@@ -142,8 +142,6 @@ model VenueCharge {
   bookingId        String            @unique @map("booking_id")
   eventId          String            @map("event_id")
   promoterId       String            @map("promoter_id")
-  /// Not used yet: kept for payouts (section 5).
-  venueManagerId   String            @map("venue_manager_id")
   /// The booking's last day; an unpaid charge expires after it (FR-27).
   lastDay          DateTime          @map("last_day") @db.Date
   amount           Decimal           @db.Decimal(12, 2)

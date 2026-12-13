@@ -39,7 +39,6 @@ const bookingConfirmed = z.object({
   bookingId: z.string().min(1),
   eventId: z.string().min(1),
   promoterId: z.string().min(1),
-  venueManagerId: z.string().min(1),
   lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   amount: z.union([
     z.string().regex(/^\d+(\.\d{1,2})?$/),
@@ -255,7 +254,6 @@ export class VenueChargesService {
             bookingId: booking.bookingId,
             eventId: booking.eventId,
             promoterId: booking.promoterId,
-            venueManagerId: booking.venueManagerId,
             lastDay: dayOf(booking.lastDay),
             amount,
             credit,
