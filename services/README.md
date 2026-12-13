@@ -46,3 +46,5 @@ npm run prisma:migrate:billing -- --name <change>     # after editing the billin
 ```
 
 In Docker, each service applies its pending migrations when it starts.
+
+**Least privilege.** Each database has two users. The schema owner (e.g. `billing`) runs the migrations, through `MIGRATION_DATABASE_URL`. The service itself connects as `<service>_app` (`DATABASE_URL`), which can read and write rows but cannot create, alter or drop anything. The app user is created by `postgres/create-app-user.sh` when the database volume is first created, so an older volume needs `docker compose down -v` once. In billing, invoices, credit notes and refunds are also append-only: database triggers refuse any update or delete, whoever connects.
