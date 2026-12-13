@@ -112,7 +112,7 @@ jobs:
     name: Publish image (${{ matrix.service }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [check, migrations, docker]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
@@ -131,7 +131,6 @@ jobs:
           context: services
           file: services/apps/${{ matrix.service }}/Dockerfile
           push: true
-          # Links the package to this repository
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           tags: |
             ghcr.io/feup-devops-26-27/group3-${{ matrix.service }}:latest
