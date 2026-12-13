@@ -1,4 +1,9 @@
-import { collectDefaultMetrics, Histogram, Registry } from '@prometheus-io/client';
+import {
+  collectDefaultMetrics,
+  Counter,
+  Histogram,
+  Registry,
+} from '@prometheus-io/client';
 import {
   Controller,
   DynamicModule,
@@ -65,6 +70,28 @@ export function makeHistogramProvider(options: {
         return existing;
       }
       return new Histogram({
+        name: options.name,
+        help: options.help,
+        labelNames: options.labelNames,
+        registers: [registry],
+      });
+    },
+  };
+}
+
+export function makeCounterProvider(options: {
+  name: string;
+  help: string;
+  labelNames: string[];
+}) {
+  return {
+    provide: metricToken(options.name),
+    useFactory: () => {
+      const existing = registry.getSingleMetric(options.name);
+      if (existing) {
+        return existing;
+      }
+      return new Counter({
         name: options.name,
         help: options.help,
         labelNames: options.labelNames,
