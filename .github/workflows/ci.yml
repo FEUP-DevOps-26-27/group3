@@ -1,9 +1,9 @@
 name: CI
 
+# Every push to any branch, and every pull request (the course's CI rule)
 on:
   pull_request:
   push:
-    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
