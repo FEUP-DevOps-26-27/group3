@@ -29,6 +29,10 @@ const config: Config = {
     '!apps/*/prisma.config.ts',
   ],
   coverageDirectory: './coverage',
+  // The course's CI gate: `npm run test:cov` fails below 50%.
+  coverageThreshold: {
+    global: { lines: 50, statements: 50, functions: 50, branches: 50 },
+  },
   testEnvironment: 'node',
 };
 
