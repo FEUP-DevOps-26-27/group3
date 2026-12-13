@@ -14,10 +14,31 @@ const config: Config = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
   testRegex: '.*\\.spec\\.ts$',
+  extensionsToTreatAsEsm: ['.ts'],
   transform: {
-    '^.+\\.(t|j)s$': 'ts-jest',
+    '^.+\\.(t|j)s$': [
+      'ts-jest',
+      {
+        useESM: true,
+        tsconfig: {
+          allowJs: true,
+          module: 'ESNext',
+          moduleResolution: 'NodeNext',
+        },
+      },
+    ],
   },
-  moduleNameMapper: pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
+  transformIgnorePatterns: [
+    '/node_modules/(?!(@golevelup/nestjs-rabbitmq|@willsoto/nestjs-prometheus)/)',
+  ],
+  moduleNameMapper: {
+    ...pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
+    '^(\\.{1,2}/.*)\\.js$': '$1',
+    '^@golevelup/nestjs-rabbitmq$': '<rootDir>/test/mocks/nestjs-rabbitmq.ts',
+    '^@willsoto/nestjs-prometheus$':
+      '<rootDir>/test/mocks/nestjs-prometheus.ts',
+  },
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   collectCoverageFrom: [
     'src/**/*.(t|j)s',
     'libs/**/*.(t|j)s',

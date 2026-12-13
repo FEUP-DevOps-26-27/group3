@@ -30,7 +30,7 @@ import { TicketsService } from './tickets/tickets.service';
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
-      envFilePath: 'apps/ticketing/.env',
+      envFilePath: ['apps/ticketing/.env', 'apps/ticketing/.env.example'],
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
