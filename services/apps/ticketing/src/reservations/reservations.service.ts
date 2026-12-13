@@ -135,7 +135,7 @@ export class ReservationsService {
       const created = await tx.reservation.create({
         data: {
           eventId: body.eventId,
-          holderUserId: caller.userId!,
+          holderUserId: caller.userId,
           expiresAt: new Date(Date.now() + this.holdMs),
           total,
           items: {

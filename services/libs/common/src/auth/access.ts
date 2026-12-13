@@ -4,75 +4,82 @@ import {
   createParamDecorator,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   SetMetadata,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ApiHeader } from '@nestjs/swagger';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { ApiProblem } from '../openapi/api-problem';
 
-export const USER_ID_HEADER = 'x-user-id';
-export const USER_ROLES_HEADER = 'x-user-roles';
-export const SERVICE_NAME_HEADER = 'x-service-name';
-
+/** Who is calling, as the verified token says. */
 export interface Caller {
-  userId?: string;
+  /** The token's `sub`: the user's id */
+  userId: string;
   roles: string[];
-  service?: string;
 }
 
-function header(req: Request, name: string): string | undefined {
-  const value = req.headers[name];
-  const first = Array.isArray(value) ? value[0] : value;
-  const trimmed = first?.trim();
-  return trimmed ? trimmed : undefined;
+/** Checks a token and returns its caller, or throws if it is not valid. */
+export interface TokenVerifier {
+  verify(token: string): Promise<Caller>;
 }
 
-export function callerOf(req: Request): Caller {
-  // The gateway sends roles comma-separated; a list rendered as `[a b]` is
-  // accepted too.
-  const roles = (header(req, USER_ROLES_HEADER) ?? '')
-    .replace(/[[\]"]/g, '')
-    .split(/[\s,]+/)
-    .filter(Boolean);
-  return {
-    userId: header(req, USER_ID_HEADER),
-    roles,
-    service: header(req, SERVICE_NAME_HEADER),
-  };
-}
+export const TOKEN_VERIFIER = Symbol('TOKEN_VERIFIER');
+
+/** Name of the bearer scheme in the OpenAPI document. */
+export const BEARER_AUTH = 'bearer';
 
 export interface AccessRule {
+  /** The caller needs at least one of these roles */
   roles?: string[];
-  services?: string[];
 }
 
 const ACCESS_RULE = 'g3:access-rule';
 
+type RequestWithCaller = Request & { caller?: Caller };
+
+function bearerToken(req: Request): string | undefined {
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '');
+  return match?.[1];
+}
+
+/**
+ * Lets a request through only with a valid token from the Gateway, and, if
+ * the rule names roles, only for a caller with one of them. Headers such as
+ * `X-User-Id` are ignored: anyone can send them.
+ */
 @Injectable()
 export class AccessGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(TOKEN_VERIFIER) private readonly verifier: TokenVerifier,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const rule =
       this.reflector.getAllAndOverride<AccessRule | undefined>(ACCESS_RULE, [
         context.getHandler(),
         context.getClass(),
       ]) ?? {};
-    const caller = callerOf(context.switchToHttp().getRequest<Request>());
-    if (caller.service && rule.services?.includes(caller.service)) {
-      return true;
+    const req = context.switchToHttp().getRequest<RequestWithCaller>();
+    const token = bearerToken(req);
+    if (!token) {
+      throw new UnauthorizedException('The request has no bearer token');
     }
-    if (!caller.userId) {
-      throw new UnauthorizedException('The request has no signed-in user');
+    let caller: Caller;
+    try {
+      caller = await this.verifier.verify(token);
+    } catch {
+      throw new UnauthorizedException('The token is not valid');
     }
     const roles = rule.roles ?? [];
     if (roles.length > 0 && !roles.some((r) => caller.roles.includes(r))) {
       throw new ForbiddenException(`Requires the ${roles.join(' or ')} role`);
     }
+    req.caller = caller;
     return true;
   }
 }
@@ -81,29 +88,19 @@ export const Access = (rule: AccessRule = {}) =>
   applyDecorators(
     SetMetadata(ACCESS_RULE, rule),
     UseGuards(AccessGuard),
-    ApiHeader({
-      name: 'X-User-Id',
-      description: "The user's id, set by the Gateway from the JWT",
-      required: !rule.services?.length,
-    }),
-    ApiHeader({
-      name: 'X-User-Roles',
-      description: "The user's roles, comma-separated, set by the Gateway",
-      required: false,
-    }),
-    ...(rule.services?.length
-      ? [
-          ApiHeader({
-            name: 'X-Service-Name',
-            description: `Another service calling directly: ${rule.services.join(', ')}`,
-            required: false,
-          }),
-        ]
-      : []),
-    ApiProblem(401, 'No signed-in user'),
+    ApiBearerAuth(BEARER_AUTH),
+    ApiProblem(401, 'No token, or the token is not valid'),
   );
 
+/** The caller the guard verified. Use it only on routes with `@Access`. */
 export const CurrentCaller = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): Caller =>
-    callerOf(context.switchToHttp().getRequest<Request>()),
+  (_data: unknown, context: ExecutionContext): Caller => {
+    const caller = context
+      .switchToHttp()
+      .getRequest<RequestWithCaller>().caller;
+    if (!caller) {
+      throw new Error('@CurrentCaller() used on a route without @Access()');
+    }
+    return caller;
+  },
 );

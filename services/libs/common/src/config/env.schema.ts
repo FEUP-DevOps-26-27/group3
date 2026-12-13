@@ -26,6 +26,14 @@ export const baseEnvSchema = z.object({
     .refine((url) => url.startsWith('amqp://') || url.startsWith('amqps://'), {
       message: 'must be an AMQP connection',
     }),
+  /** Group 4's API Gateway; its keys are at `/.well-known/jwks.json` */
+  GATEWAY_URL: z.string().url(),
+  /** Expected `iss` of the tokens. Default: GATEWAY_URL */
+  JWT_ISSUER: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
+  JWT_AUDIENCE: z.string().min(1).default('dcn-event-platform'),
 });
 
 export type BaseEnv = z.infer<typeof baseEnvSchema>;

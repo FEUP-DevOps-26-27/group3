@@ -106,7 +106,7 @@ export class PaymentsService {
     const data = {
       purpose: 'TICKETS' as const,
       reservationId: body.reservationId,
-      userId: caller.userId!,
+      userId: caller.userId,
       amount: reservation.total,
       idempotencyKey,
       billingDetails: body.billingDetails,

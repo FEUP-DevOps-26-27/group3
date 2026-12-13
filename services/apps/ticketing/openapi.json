@@ -12,24 +12,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -114,7 +96,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -180,6 +162,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Tickets available for each ticket type of an event (FR-1)",
         "tags": [
           "Events"
@@ -188,40 +175,13 @@
     },
     "/ticketing/events/{eventId}/sales": {
       "get": {
-        "description": "For the promoter who owns the event, or for the Events service with `X-Service-Name: events`.",
+        "description": "For the promoter who owns the event. The Events service can call it with that promoter's token.",
         "operationId": "getEventSales",
         "parameters": [
           {
             "name": "eventId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-Service-Name",
-            "in": "header",
-            "description": "Another service calling directly: events",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -328,7 +288,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -427,6 +387,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "An event's sales per ticket type, and its tickets taken (FR-22, FR-31)",
         "tags": [
           "Events"
@@ -442,24 +407,6 @@
             "name": "eventId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -643,7 +590,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -775,6 +722,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Sets an event's ticket types and prices (FR-29, FR-30)",
         "tags": [
           "Events"
@@ -784,26 +736,7 @@
     "/ticketing/reservations": {
       "post": {
         "operationId": "createReservation",
-        "parameters": [
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -976,7 +909,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1075,6 +1008,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Holds tickets for 10 minutes while the attendee pays (FR-3 to FR-7)",
         "tags": [
           "Reservations"
@@ -1089,24 +1027,6 @@
             "name": "reservationId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1207,7 +1127,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1306,6 +1226,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "A reservation; poll it until CONFIRMED to get the ticket ids",
         "tags": [
           "Reservations"
@@ -1321,24 +1246,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -1346,7 +1253,7 @@
             "description": "Cancelled"
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1478,6 +1385,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Cancels a held reservation and gives its tickets back",
         "tags": [
           "Reservations"
@@ -1523,24 +1435,6 @@
                 "CANCELLED",
                 "EXPIRED"
               ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
-            "schema": {
               "type": "string"
             }
           }
@@ -1736,7 +1630,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1769,6 +1663,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "The caller's tickets, most recent event first",
         "tags": [
           "Tickets"
@@ -1783,24 +1682,6 @@
             "name": "ticketId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -1934,7 +1815,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2033,6 +1914,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "A ticket, with its event and venue (FR-14)",
         "tags": [
           "Tickets"
@@ -2047,24 +1933,6 @@
             "name": "ticketId",
             "required": true,
             "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Id",
-            "in": "header",
-            "description": "The user's id, set by the Gateway from the JWT",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-User-Roles",
-            "in": "header",
-            "description": "The user's roles, comma-separated, set by the Gateway",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -2198,7 +2066,7 @@
             }
           },
           "401": {
-            "description": "No signed-in user",
+            "description": "No token, or the token is not valid",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2330,6 +2198,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Returns a ticket; Billing refunds its price shortly after (FR-16 to FR-19)",
         "tags": [
           "Tickets"
@@ -2388,6 +2261,14 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "The token from Group 4's Users service (RS256, audience dcn-event-platform), forwarded by the Gateway"
+      }
+    },
     "schemas": {}
   }
 }
