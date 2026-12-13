@@ -32,10 +32,7 @@ function initializeServiceEnv(service: 'ticketing' | 'billing'): void {
     return;
   }
 
-  let content = readFileSync(
-    resolve('apps', service, '.env.example'),
-    'utf8',
-  );
+  let content = readFileSync(resolve('apps', service, '.env.example'), 'utf8');
 
   const rootEnv = readFileSync('.env', 'utf8');
   const values = new Map<string, string>();
@@ -47,13 +44,16 @@ function initializeServiceEnv(service: 'ticketing' | 'billing'): void {
     }
   }
 
-  content = content.replace(/\$\{([A-Z_][A-Z0-9_]*)\}/g, (_match, name: string) => {
-    const value = values.get(name);
-    if (value === undefined) {
-      throw new Error(`Missing ${name} in .env`);
-    }
-    return value;
-  });
+  content = content.replace(
+    /\$\{([A-Z_][A-Z0-9_]*)\}/g,
+    (_match, name: string) => {
+      const value = values.get(name);
+      if (value === undefined) {
+        throw new Error(`Missing ${name} in .env`);
+      }
+      return value;
+    },
+  );
 
   writeFileSync(target, content, 'utf8');
   console.log(`created apps/${service}/.env`);
