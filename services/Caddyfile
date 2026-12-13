@@ -1,0 +1,14 @@
+# HTTPS for both APIs; Caddy gets and renews the certificates.
+# /metrics is for Prometheus inside the VM, never for the internet.
+
+{$TICKETING_DOMAIN} {
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+	reverse_proxy ticketing:8081
+}
+
+{$BILLING_DOMAIN} {
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+	reverse_proxy billing:8082
+}

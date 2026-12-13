@@ -1,0 +1,80 @@
+name: g3-tickets-and-billing-prod
+
+services:
+  ticketing:
+    image: ghcr.io/feup-devops-26-27/group3-ticketing:${IMAGE_TAG:-latest}
+    build: !reset null
+    restart: always
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgresql://ticketing_app:${TICKETING_APP_DB_PASSWORD:?}@ticketing-db:5432/ticketing
+      MIGRATION_DATABASE_URL: postgresql://ticketing:${TICKETING_DB_PASSWORD:?}@ticketing-db:5432/ticketing
+      RABBITMQ_URL: ${TICKETING_RABBITMQ_URL:?}
+      GATEWAY_URL: ${GATEWAY_URL:?}
+      JWT_ISSUER: ${GATEWAY_URL:?}
+      EVENTS_URL: ${EVENTS_URL:-}
+      PLACES_URL: ${PLACES_URL:-}
+    depends_on: !override
+      ticketing-db:
+        condition: service_healthy
+
+  billing:
+    image: ghcr.io/feup-devops-26-27/group3-billing:${IMAGE_TAG:-latest}
+    build: !reset null
+    restart: always
+    ports: !reset []
+    environment:
+      DATABASE_URL: postgresql://billing_app:${BILLING_APP_DB_PASSWORD:?}@billing-db:5432/billing
+      MIGRATION_DATABASE_URL: postgresql://billing:${BILLING_DB_PASSWORD:?}@billing-db:5432/billing
+      RABBITMQ_URL: ${BILLING_RABBITMQ_URL:?}
+      GATEWAY_URL: ${GATEWAY_URL:?}
+      JWT_ISSUER: ${GATEWAY_URL:?}
+    depends_on: !override
+      billing-db:
+        condition: service_healthy
+
+  ticketing-db:
+    restart: always
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${TICKETING_DB_PASSWORD:?}
+      APP_DB_PASSWORD: ${TICKETING_APP_DB_PASSWORD:?}
+
+  billing-db:
+    restart: always
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${BILLING_DB_PASSWORD:?}
+      APP_DB_PASSWORD: ${BILLING_APP_DB_PASSWORD:?}
+
+  rabbitmq:
+    profiles: [local-broker]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      TICKETING_DOMAIN: ${TICKETING_DOMAIN:?}
+      BILLING_DOMAIN: ${BILLING_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  # Reachable only through an SSH tunnel to the VM
+  prometheus:
+    restart: always
+    ports: !override
+      - '127.0.0.1:9090:9090'
+
+  grafana:
+    restart: always
+    ports: !override
+      - '127.0.0.1:3000:3000'
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+
+volumes:
+  caddy-data:
