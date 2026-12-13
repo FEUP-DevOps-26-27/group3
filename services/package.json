@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "env:init": "sh scripts/env-init.sh",
     "format": "prettier --write \"apps/**/*.ts\" \"libs/**/*.ts\" \"scripts/*.ts\"",
     "format:check": "prettier --check \"apps/**/*.ts\" \"libs/**/*.ts\" \"scripts/*.ts\"",
     "start": "nest start",

@@ -3,14 +3,14 @@
   "users": [
     {
       "name": "dcn_admin",
-      "password": "local-dev-password",
+      "password": "${RABBITMQ_ADMIN_PASSWORD}",
       "tags": [
         "administrator"
       ]
     },
     {
       "name": "g3-ticketing",
-      "password": "local-g3-ticketing-password",
+      "password": "${RABBITMQ_TICKETING_PASSWORD}",
       "tags": [],
       "limits": {
         "max-connections": 10,
@@ -19,7 +19,7 @@
     },
     {
       "name": "g3-billing",
-      "password": "local-g3-billing-password",
+      "password": "${RABBITMQ_BILLING_PASSWORD}",
       "tags": [],
       "limits": {
         "max-connections": 10,

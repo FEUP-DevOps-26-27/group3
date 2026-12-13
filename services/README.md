@@ -36,6 +36,28 @@ For local development, `npm run start:ticketing` and `npm run start:billing`
 load `apps/<service>/.env` when present, otherwise they fall back to
 `apps/<service>/.env.example`.
 
+## Local passwords
+
+No password is committed. Before the first `docker compose up` or
+`npm run start:*`, run once:
+
+```bash
+npm run env:init
+```
+
+It writes `.env` from `.env.example` with a random value for every
+`change-me` (databases, local broker users, Grafana admin), and
+`apps/<service>/.env` from `apps/<service>/.env.example` with those values.
+Existing files are kept; `npm run env:init -- --force` writes them again.
+A database volume keeps the passwords it was created with, so after new
+passwords run `docker compose down -v` once.
+
+`docker compose` reads `.env` and stops with a clear message if a password is
+missing. The local broker's users get their passwords from the same file
+(`rabbitmq/render-definitions.sh` fills `rabbitmq/definitions.template.json`
+when the container starts). Group 4's real broker passwords go only in
+`apps/<service>/.env` or in the hosting platform's secrets.
+
 ## Database
 
 Each service has its own PostgreSQL database and Prisma schema, in `apps/<service>/prisma/`. The Prisma CLI reads `DATABASE_URL` from the environment or from the service's `.env`.
