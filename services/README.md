@@ -16,7 +16,8 @@ from the code by `npm run openapi:export`. Outside production (e.g. with
 
 ## Requirements
 
-Node.js 20 or later.
+Node.js 24 (24.15 or later), as in CI and the Docker images. `package.json`
+declares it under `engines`.
 
 ## Commands
 

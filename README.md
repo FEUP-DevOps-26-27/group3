@@ -46,7 +46,8 @@ flowchart LR
 
 ## Quick start
 
-You need Docker and Node.js 20 or later. From a clean clone:
+You need Docker and Node.js 24 (24.15 or later, the version CI and the
+Docker images use). From a clean clone, with no `npm install` first:
 
 ```bash
 cd services
@@ -118,7 +119,7 @@ To run the services outside Docker, run tests or change the database, see
 | **Authentication and roles** | [`jwks-token-verifier.ts`](services/libs/common/src/auth/jwks-token-verifier.ts) verifies the gateway's RS256 JWT against its JWKS; [`access.ts`](services/libs/common/src/auth/access.ts) checks the roles (`client`, `promoter`, `admin`) per route |
 | **Service-to-service calls** | [`internal-listener.ts`](services/libs/common/src/auth/internal-listener.ts): `X-Service-Name` is accepted only on the internal port, which is never published |
 | **Least-privilege database users** | [`create-app-user.sh`](services/postgres/create-app-user.sh): the service connects as `<service>_app`, which cannot change the schema; billing's ledger tables are append-only through triggers |
-| **Secrets** | No password in the repository: [`env-init.sh`](services/scripts/env-init.sh) generates them into `.env` (git-ignored) from [`.env.example`](services/.env.example); gitleaks scans the full history ([`secret-scan.yml`](.github/workflows/secret-scan.yml), [`.gitleaksignore`](.gitleaksignore)) |
+| **Secrets** | No password in the repository: [`env-init.mts`](services/scripts/env-init.mts) generates them into `.env` (git-ignored) from [`.env.example`](services/.env.example); gitleaks scans the full history ([`secret-scan.yml`](.github/workflows/secret-scan.yml), [`.gitleaksignore`](.gitleaksignore)) |
 | **Tests and coverage** | Unit tests next to the code (`*.spec.ts`), end-to-end tests in `apps/*/test`; the build fails below 50% coverage ([`jest.config.ts`](services/jest.config.ts)) |
 | **Containers** | One [Dockerfile](services/apps/ticketing/Dockerfile) per service; images published to GHCR |
 

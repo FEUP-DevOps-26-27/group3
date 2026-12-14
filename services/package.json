@@ -5,11 +5,14 @@
   "author": "",
   "private": true,
   "license": "UNLICENSED",
+  "engines": {
+    "node": "^24.15.0"
+  },
   "scripts": {
     "build": "nest build",
-    "env:init": "ts-node -r tsconfig-paths/register scripts/env-init.ts",
-    "format": "prettier --write \"apps/**/*.ts\" \"libs/**/*.ts\" \"scripts/*.ts\"",
-    "format:check": "prettier --check \"apps/**/*.ts\" \"libs/**/*.ts\" \"scripts/*.ts\"",
+    "env:init": "node scripts/env-init.mts",
+    "format": "prettier --write \"apps/**/*.ts\" \"libs/**/*.ts\" \"scripts/*.{ts,mts}\"",
+    "format:check": "prettier --check \"apps/**/*.ts\" \"libs/**/*.ts\" \"scripts/*.{ts,mts}\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
