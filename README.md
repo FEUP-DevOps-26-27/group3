@@ -4,6 +4,8 @@ Group 3's part of the event management platform, built for the DevOps and
 Cloud Computing course. Five groups build the platform as microservices; we
 build the part that sells tickets and handles money.
 
+Deploy URL: https://billing.13-53-98-231.sslip.io
+
 | Service | What it does | Port |
 |---|---|---|
 | **Ticketing** | Ticket types and availability per event, reservations that hold seats for a while, tickets, returns, and the sales of an event | 8081 |
