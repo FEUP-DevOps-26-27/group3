@@ -51,3 +51,7 @@ jobs:
             docker compose pull
             docker compose up -d --wait
             docker compose up -d --force-recreate --no-deps caddy prometheus grafana
+            # Each deploy pulls new images tagged with the commit; remove the ones
+            # no container uses, or the disk fills up after a few deploys.
+            # Never prune volumes: they hold the databases.
+            docker image prune -af
