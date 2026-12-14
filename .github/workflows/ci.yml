@@ -24,11 +24,16 @@ jobs:
       GATEWAY_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: services/package-lock.json
       # Random passwords for this run only (.env, as `npm run env:init` makes
       # locally). The broker's admin user can act for both services.
       - name: Create the local .env
         run: |
-          sh scripts/env-init.sh
+          node scripts/env-init.mts
           . ./.env
           echo "::add-mask::$RABBITMQ_ADMIN_PASSWORD"
           echo "RABBITMQ_URL=amqp://dcn_admin:$RABBITMQ_ADMIN_PASSWORD@localhost:5672" >> "$GITHUB_ENV"
@@ -36,11 +41,6 @@ jobs:
       # needs the other groups' exchanges to exist, as on Group 4's broker.
       - name: Start RabbitMQ
         run: docker compose up -d --wait rabbitmq
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: services/package-lock.json
       - run: npm ci
       - run: npm run prisma:generate
       - run: npm run lint
