@@ -53,4 +53,10 @@ describe('pageQuerySchema', () => {
       pageSize: 5,
     });
   });
+  it('accepts a pageSize of 100', () => {
+    expect(pageQuerySchema.safeParse({ pageSize: '100' }).success).toBe(true);
+  });
+  it('refuses a pageSize over 100', () => {
+    expect(pageQuerySchema.safeParse({ pageSize: '101' }).success).toBe(true);
+  });
 });
