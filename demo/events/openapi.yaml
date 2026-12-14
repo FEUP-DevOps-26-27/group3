@@ -1,0 +1,1728 @@
+openapi: 3.1.0
+info:
+  title: Event Management Service API
+  version: 0.1.0
+  description: HTTP API of the Event Management Service (Group 2).
+servers:
+  - url: /
+    description: Behind the Group 4 API Gateway
+paths:
+  /health/live:
+    get:
+      operationId: getLive
+      summary: Liveness probe
+      tags:
+        - Platform
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The process is alive.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    const: ok
+                required:
+                  - status
+                additionalProperties: false
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /health/ready:
+    get:
+      operationId: getReady
+      summary: Readiness probe
+      tags:
+        - Platform
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: Every readiness check passed.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ok
+                      - unavailable
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum:
+                            - ok
+                            - failed
+                        error:
+                          type: string
+                      required:
+                        - name
+                        - status
+                      additionalProperties: false
+                required:
+                  - status
+                  - checks
+                additionalProperties: false
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: At least one readiness check failed.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ok
+                      - unavailable
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum:
+                            - ok
+                            - failed
+                        error:
+                          type: string
+                      required:
+                        - name
+                        - status
+                      additionalProperties: false
+                required:
+                  - status
+                  - checks
+                additionalProperties: false
+  /metrics:
+    get:
+      operationId: getMetrics
+      summary: Prometheus metrics
+      tags:
+        - Platform
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: Metrics in the Prometheus exposition format.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            text/plain:
+              schema:
+                type: string
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /openapi.json:
+    get:
+      operationId: getOpenApiDocument
+      summary: OpenAPI document of this service
+      tags:
+        - Platform
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The OpenAPI 3.1 document.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties: {}
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/review-eligibility:
+    get:
+      operationId: getReviewEligibility
+      summary: May a user review a place as its promoter
+      description: |-
+        Eligible when the user (the promoterId) has at least one COMPLETED event at the venue (Places venue id, the event placeId). Computed from our own events; a user who is not a promoter or has no events gets false. Reviews (Group 1) only.
+
+        Internal: callable only by the services: reviews (`X-Service-Name`, internal listener only).
+      tags:
+        - Events
+      security:
+        - serviceName: []
+      x-allowed-services:
+        - reviews
+      x-internal: true
+      parameters:
+        - in: query
+          name: venueId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            description: Venue id from Places (Group 5).
+          required: true
+          description: Venue id from Places (Group 5).
+        - in: query
+          name: userId
+          schema:
+            type: string
+            minLength: 1
+            description: User id from Users (Group 4).
+          required: true
+          description: User id from Users (Group 4).
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: Whether the user may review the place as its promoter.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eligible:
+                    type: boolean
+                required:
+                  - eligible
+                additionalProperties: false
+        "400":
+          description: venueId or userId is missing or invalid.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing X-Service-Name.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The calling service is not Reviews.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}:
+    get:
+      operationId: getEventDetails
+      summary: Get an event by id
+      description: Returns event details. Public for PUBLISHED, COMPLETED and CANCELLED events; DRAFTs are visible only to their owner (404 otherwise). Owner reads refresh placeName and city from Places, falling back to the stored copy.
+      tags:
+        - Events
+      security: []
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "400":
+          description: Invalid event id.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist or is not visible to the caller.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    delete:
+      operationId: deleteEvent
+      summary: Delete a DRAFT event
+      description: |-
+        Cancels the booking with Places (Group 5) if the event has one, then removes the event. Owner only, DRAFT only. If Places is unavailable the event is kept (503).
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "204":
+          description: The event is deleted.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: Invalid event id.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not a DRAFT, or was changed concurrently.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Places is unavailable; the event was not deleted.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    put:
+      operationId: updateEvent
+      summary: Update a DRAFT or PUBLISHED event
+      description: |-
+        Replaces title, description, category, maxTickets and minAge (left out = no minimum age). A placeId other than the current one books that venue with Places (Group 5) for the event days: a Booking if the event has none, a Rebooking if it has one. maxTickets must fit the capacity of the place and, while PUBLISHED, cover the tickets already taken (Tickets, Group 3). A PUBLISHED event writes EventPlaceChanged (new place) or EventUpdated (new title or maxTickets) to the outbox in the same transaction. Dates change only through postponeEvent. Owner only.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 5000
+                category:
+                  type: string
+                  enum:
+                    - MUSIC
+                    - THEATER
+                    - SPORTS
+                    - CONFERENCE
+                    - OTHER
+                maxTickets:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                minAge:
+                  anyOf:
+                    - type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    - type: "null"
+                placeId:
+                  description: The venue the event must have; the current one, or none, keeps the place.
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              required:
+                - title
+                - description
+                - category
+                - maxTickets
+      responses:
+        "204":
+          description: The event is updated.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: Invalid event id or body.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not DRAFT or PUBLISHED, maxTickets exceeds the capacity of the place or is below the tickets already taken, Places refuses the booking (for example the days are taken), or the event was changed concurrently.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Places does not know the venue or refuses the booking as invalid.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Places or Tickets is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /me/events:
+    get:
+      operationId: listMyEvents
+      summary: List the authenticated promoter’s events
+      description: |-
+        Returns a page of the promoter’s own events, optionally filtered by status. Refreshes placeName and city from Places, falling back to the stored copy.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - PUBLISHED
+              - COMPLETED
+              - CANCELLED
+        - in: query
+          name: page
+          schema:
+            type: string
+            pattern: ^\d+$
+        - in: query
+          name: limit
+          schema:
+            type: string
+            pattern: ^\d+$
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: A page of the promoter’s events.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Event"
+                  total:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  page:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Invalid query parameters.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events:
+    get:
+      operationId: findEvents
+      summary: Search public PUBLISHED events
+      description: Returns a page of PUBLISHED events, optionally filtered by category, city, and start date range. No dependency on any external service.
+      tags:
+        - Events
+      security: []
+      parameters:
+        - in: query
+          name: category
+          schema:
+            type: string
+            enum:
+              - MUSIC
+              - THEATER
+              - SPORTS
+              - CONFERENCE
+              - OTHER
+        - in: query
+          name: city
+          schema:
+            type: string
+            minLength: 1
+        - in: query
+          name: from
+          schema:
+            type: string
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+        - in: query
+          name: to
+          schema:
+            type: string
+            format: date-time
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+        - in: query
+          name: page
+          schema:
+            type: string
+            pattern: ^\d+$
+        - in: query
+          name: limit
+          schema:
+            type: string
+            pattern: ^\d+$
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: A page of published events.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Event"
+                  total:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  page:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                  limit:
+                    type: integer
+                    minimum: 1
+                    maximum: 9007199254740991
+                required:
+                  - items
+                  - total
+                  - page
+                  - limit
+                additionalProperties: false
+        "400":
+          description: Invalid query parameters.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    post:
+      operationId: createEvent
+      summary: Create a DRAFT event
+      description: |-
+        Creates an event in the DRAFT state, owned by the caller and without a place. The Promoter service confirms synchronously that the caller is a promoter.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 5000
+                category:
+                  type: string
+                  enum:
+                    - MUSIC
+                    - THEATER
+                    - SPORTS
+                    - CONFERENCE
+                    - OTHER
+                maxTickets:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                startDateTime:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                  description: Must be in the future.
+                endDateTime:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                  description: Must be after startDateTime.
+                minAge:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - title
+                - description
+                - category
+                - maxTickets
+                - startDateTime
+                - endDateTime
+      responses:
+        "201":
+          description: The event was created as a DRAFT.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eventId:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                required:
+                  - eventId
+                additionalProperties: false
+        "400":
+          description: "Invalid body: unknown category, maxTickets <= 0, minAge < 0, startDateTime not before endDateTime or not in the future."
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the Promoter service does not know the caller.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The Promoter service is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}/rating:
+    get:
+      operationId: getEventRating
+      summary: Rating and optional reviews of a COMPLETED event
+      description: Reads the event rating (and reviews when includeReviews=true) from Reviews (Group 1). Returns {} without calling Reviews when the event is not COMPLETED.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - in: query
+          name: includeReviews
+          schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The rating summary (and optional reviews), or {} when the event is not COMPLETED.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - type: object
+                    properties:
+                      averageRating:
+                        type:
+                          - number
+                          - "null"
+                      reviewCount:
+                        type: integer
+                        minimum: 0
+                        maximum: 9007199254740991
+                      reviews:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            reviewId:
+                              type: string
+                            rating:
+                              type: number
+                            comment:
+                              type:
+                                - string
+                                - "null"
+                            createdAt:
+                              type: string
+                          required:
+                            - reviewId
+                            - rating
+                            - comment
+                            - createdAt
+                          additionalProperties: false
+                    required:
+                      - averageRating
+                      - reviewCount
+                    additionalProperties: false
+                  - type: object
+                    properties: {}
+                    additionalProperties: false
+        "400":
+          description: Invalid event id or query.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist or is not visible to the caller.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Reviews is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}/places:
+    get:
+      operationId: requestPlaces
+      summary: Places the owner can book for a DRAFT event
+      description: |-
+        Asks Places (Group 5) for venues free on the event days (Europe/Lisbon) with capacity >= maxTickets, optionally in one city. Owner only, DRAFT only.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - in: query
+          name: city
+          schema:
+            type: string
+            minLength: 1
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The eligible places (possibly empty).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    placeId:
+                      type: string
+                    name:
+                      type: string
+                    city:
+                      type: string
+                    capacity:
+                      type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                    rating:
+                      description: Average rating as Places reports it; null if none.
+                      type:
+                        - number
+                        - "null"
+                  required:
+                    - placeId
+                    - name
+                    - city
+                    - capacity
+                    - rating
+                  additionalProperties: false
+        "400":
+          description: Invalid event id or query.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not a DRAFT.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Places is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}/place:
+    put:
+      operationId: bookPlace
+      summary: Book a place for a DRAFT event
+      description: |-
+        Books the place with Places (Group 5) for the event days. Replaces a previous booking (Rebooking). Owner only, DRAFT only. 409 if the place holds fewer people than maxTickets or Places refuses with a conflict.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                placeId:
+                  type: string
+                  format: uuid
+                  pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              required:
+                - placeId
+      responses:
+        "200":
+          description: The event now holds this place and booking.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  eventId:
+                    type: string
+                  placeId:
+                    type: string
+                  reservationId:
+                    type: string
+                  placeName:
+                    type: string
+                  city:
+                    type: string
+                required:
+                  - eventId
+                  - placeId
+                  - reservationId
+                  - placeName
+                  - city
+                additionalProperties: false
+        "400":
+          description: Invalid event id or body.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not a DRAFT, capacity is below maxTickets, the days are taken, or the event was changed concurrently.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Places does not know the place or refuses the booking.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Places is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}/cancel:
+    post:
+      operationId: cancelEvent
+      summary: Cancel a PUBLISHED event
+      description: |-
+        Transitions a PUBLISHED event to CANCELLED and writes EventCancelled to the outbox. Owner only, PUBLISHED only.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              required:
+                - reason
+      responses:
+        "204":
+          description: The event is cancelled.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: Invalid event id or cancellation reason.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not PUBLISHED, or was changed concurrently.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}/publish:
+    post:
+      operationId: publishEvent
+      summary: Publish a DRAFT event
+      description: |-
+        Transitions a DRAFT with a booked place and a start in the future to PUBLISHED. Reads the venue from Places (Group 5) to check that its capacity holds maxTickets and to refresh the place name and city, then writes EventPublished to the outbox in the same transaction. Owner only.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "204":
+          description: The event is published.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: Invalid event id.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not a DRAFT, has no booked place, has already started, the place holds fewer people than maxTickets, or the event was changed concurrently.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Places does not know the booked venue.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Places is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /events/{eventId}/postpone:
+    post:
+      operationId: postponeEvent
+      summary: Postpone a PUBLISHED event
+      description: |-
+        Gives a PUBLISHED event new dates; it stays PUBLISHED. If the booked days (Europe/Lisbon) change, the same venue is rebooked with Places (Group 5) for the new days and the event keeps the new booking; if only the time changes, Places is not called. EventPostponed is written to the outbox in the same transaction. Owner only.
+
+        Requires the role: promoter.
+      tags:
+        - Events
+      security:
+        - bearerAuth: []
+      x-required-roles:
+        - promoter
+      parameters:
+        - in: path
+          name: eventId
+          schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          required: true
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                newStartDateTime:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                  description: Must be before newEndDateTime.
+                newEndDateTime:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                  description: Must be in the future.
+              required:
+                - newStartDateTime
+                - newEndDateTime
+      responses:
+        "204":
+          description: The event has the new dates (and the new booking, after a Rebooking).
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        "400":
+          description: "Invalid event id or body: newStartDateTime not before newEndDateTime, or newEndDateTime not in the future."
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: Missing or invalid bearer token.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "403":
+          description: The token lacks the promoter role, or the caller does not own the event.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: The event does not exist.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The event is not PUBLISHED, Places refuses the Rebooking (for example the days are taken), or the event was changed concurrently.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Places refuses the Rebooking as invalid.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          description: Unexpected error.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Places is unavailable.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+components:
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        detail:
+          type: string
+        instance:
+          type: string
+        requestId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+      required:
+        - type
+        - title
+        - status
+        - instance
+      additionalProperties: false
+    FieldError:
+      type: object
+      properties:
+        path:
+          type: string
+          example: body.title
+        message:
+          type: string
+          example: "Too small: expected string to have >=1 characters"
+      required:
+        - path
+        - message
+      additionalProperties: false
+    Event:
+      type: object
+      properties:
+        eventId:
+          type: string
+        promoterId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+          enum:
+            - MUSIC
+            - THEATER
+            - SPORTS
+            - CONFERENCE
+            - OTHER
+        minAge:
+          anyOf:
+            - type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            - type: "null"
+        maxTickets:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - PUBLISHED
+            - COMPLETED
+            - CANCELLED
+        placeId:
+          type:
+            - string
+            - "null"
+        placeName:
+          type:
+            - string
+            - "null"
+        city:
+          type:
+            - string
+            - "null"
+        startDateTime:
+          type: string
+        endDateTime:
+          type: string
+      required:
+        - eventId
+        - promoterId
+        - title
+        - description
+        - category
+        - minAge
+        - maxTickets
+        - status
+        - placeId
+        - placeName
+        - city
+        - startDateTime
+        - endDateTime
+      additionalProperties: false
+  headers:
+    RequestId:
+      description: Correlation id of the request; generated when the caller does not send one.
+      required: true
+      schema:
+        type: string
+  parameters:
+    RequestId:
+      in: header
+      name: X-Request-Id
+      schema:
+        type: string
+      description: Correlation id of the request; generated when the caller does not send one.
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "RS256 token issued by Group 4's Users service, verified by this service: signature (JWKS of the issuer), `iss`, `aud` (`dcn-event-platform`) and `exp`. The roles come from its `roles` claim."
+    serviceName:
+      type: apiKey
+      in: header
+      name: X-Service-Name
+      description: Name of the calling service (for example `tickets`). Accepted only on the internal listener, which is not reachable from the internet; ignored on the public one.

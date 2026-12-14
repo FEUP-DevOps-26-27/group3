@@ -1,0 +1,99 @@
+# Ticketing and Billing: live demo
+## Before presenting
+
+- (Optional) `nix develop`. It prints the demo commands and attempts to forward Grafana and Prometheus over SSH.
+- Confirm the configured URLs point to the same **test environment** and that its Billing service uses the fake payment provider.
+- Have a published test event with a ticket type available for sale. Note the event ID; choose a ticket type in the interactive demo.
+- Optionally put an attendee token in the `.env` file and load it before the demo, or enter it at the hidden prompt.
+- Open http://localhost:3000 and sign in to Grafana if credentials are available.
+- Rehearse the purchase before presenting. It creates persistent records and returns a ticket; it does not automatically remove those records.
+
+## 1. Check the system
+
+Run:
+
+```bash
+demo-health
+```
+
+**Show:** Billing and Ticketing liveness and readiness, unauthenticated API checks, and Prometheus target status.
+
+**Say:** “Both services respond to health checks, and Prometheus can scrape their metrics. These checks show availability; the purchase flow will exercise the business interaction.”
+
+## 2. Find an event
+
+Run:
+
+```bash
+demo-events
+```
+
+**Show:** The published events returned by the gateway. Pick a designated test event and have its event ID ready.
+
+**Say:** “An attendee starts with a published event and a ticket type that has availability.”
+
+## 3. Reserve and pay
+
+Run:
+
+```bash
+demo-purchase
+```
+
+Enter the test event ID, choose an available ticket type, and provide an attendee token if it was not configured. Token input is hidden. The demo uses `tok_ok` by default. Confirm only after checking the configured services and test provider.
+
+**Show:** The availability check, the created reservation ID and the payment ID.
+
+**Say:** “Ticketing holds one ticket while Billing authorizes the payment. The script retries the payment with the same idempotency key and checks that it gets the same payment ID.”
+
+The ticket selector displays ticket types, prices and available quantities. A reservation remains if a later step fails; record its ID for investigation.
+
+## 4. Issue the ticket and invoice
+
+**Show:** The confirmation and invoice checks, followed by the printed ticket and invoice IDs.
+
+**Say:** “The services communicate asynchronously. The test polls until the reservation is confirmed and the payment is captured with an invoice, then retrieves the ticket and invoice.”
+
+A timeout means the expected state was not observed within the polling window; investigate the services and broker rather than presenting it as a pass.
+
+## 5. Return the ticket and refund
+
+**Show:** The ticket return request and the refund check.
+
+**Say:** “Returning the ticket triggers a refund. The test waits until Billing reports a refunded amount.”
+
+The current check verifies that the refunded amount is greater than zero; it does not establish that the exact expected amount was refunded.
+
+## 6. Observe the traffic
+
+Run `demo-grafana` to show the address, then return to Grafana.
+
+**Say:** “These dashboards help us observe request volume, errors and latency while the services are running.”
+
+Dashboard panels and their data need to be checked separately; the terminal demo does not validate them.
+
+## 7. Finish with the last-ticket race (optional)
+
+Use a dedicated test event and ticket type with **exactly one ticket available**, plus an attendee token. Run `demo-locking`, enter the event, select a ticket type with one available ticket, and confirm the test. It sends two reservation requests concurrently; the expected result is one HTTP 201 and one HTTP 409. It checks that availability drops to zero, cancels any reservations it can identify, then checks availability again. Both requests can use the same attendee token.
+
+This demonstrates the effect of concurrency controls, rather than displaying a database lock. Avoid other activity on the test ticket type during the demo. If cancellation fails, the script prints the reservation ID for manual cleanup. A network failure may leave a reservation whose response was never received; check the test environment if a request has an unknown outcome. This scenario has not yet been rehearsed with live fixtures.
+
+## Additional scenarios
+
+`demo-scenarios` runs cancellation and declined-payment checks with configured test fixtures. Ownership, promoter sales and venue-charge checks require the optional tokens and charge ID in `.env.example`; missing fixtures are reported as skipped. These scenarios also change test records.
+
+For automated use, configure the variables in `.env.example` in your shell and run `./test-purchase.sh` or `./test-scenarios.sh`. The file contains placeholders only. Keep `.env` private and untracked.
+
+## Configure fixture values
+
+Copy `.env.example` to `.env` if needed and edit the placeholders. `.env` is ignored by Git and can contain bearer tokens. Keep it private and never add it to Git. Load the values into your shell explicitly:
+
+```bash
+set -a
+source .env
+set +a
+```
+
+Loading `.env` executes shell syntax, so only source a file you trust. The commands do not automatically load it.
+
+The interactive purchase, locking and scenarios commands ask for missing values. Optional scenario tokens are requested only when you choose those checks.
