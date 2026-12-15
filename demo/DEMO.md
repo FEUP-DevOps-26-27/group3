@@ -1,4 +1,24 @@
 # Ticketing and Billing: live demo
+
+## The interactive script
+
+```bash
+./live.sh
+```
+
+A menu of steps on the deployed system: sign in, choose an event on sale, reserve, pay with a card that works or is declined, show the ticket with its venue and the invoice, return it, and the promoter's sales and venue charges. Option 3 creates a new event from the start, books and pays its venue and opens the sales. Option `s` runs any of the [scenarios](#scenarios-with-every-group).
+
+Every step waits for Enter before the next one, so you can talk; `q` or Ctrl-C at a step goes back to the menu. A step that fails says why and also returns to the menu.
+
+One account with the client, promoter and venue-manager roles is enough. The script asks for its token, with the input hidden, or for its email and password if you press Enter. You can also set them before:
+
+```bash
+export DEMO_TOKEN=...              # or DEMO_EMAIL and DEMO_PASSWORD
+export DEMO_EVENT='Demo concert 14581'  # chosen at the start; a title or an id
+./live.sh
+```
+
+Choose an event published after the Places fix of 15 December, such as "Demo concert 14581". Older events show no venue on their tickets. `DEMO_TARGET=local ./live.sh` runs it on Group 4's stack instead, where the outage and trace scenarios also work.
 ## Before presenting
 
 - (Optional) `nix develop`. It prints the demo commands and attempts to forward Grafana and Prometheus over SSH.

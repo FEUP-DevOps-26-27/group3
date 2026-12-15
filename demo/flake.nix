@@ -40,6 +40,7 @@
             fi
           fi
 
+          demo-live() { "$groupo3_demo_root/live.sh" "$@"; }
           demo-overview() { "$groupo3_demo_root/demo/overview.sh" "$@"; }
           demo-health() { "$groupo3_demo_root/demo/health.sh" "$@"; }
           demo-events() { "$groupo3_demo_root/demo/events.sh" "$@"; }
@@ -48,8 +49,8 @@
           demo-purchase() { "$groupo3_demo_root/demo/purchase.sh" "$@"; }
           demo-scenarios() { "$groupo3_demo_root/demo/scenarios.sh" "$@"; }
           export groupo3_demo_root
-          export -f demo-overview demo-health demo-events demo-grafana demo-locking demo-purchase demo-scenarios
-          echo "Demo commands: demo-overview, demo-health, demo-events, demo-grafana"
+          export -f demo-live demo-overview demo-health demo-events demo-grafana demo-locking demo-purchase demo-scenarios
+          echo "Demo commands: demo-live, demo-overview, demo-health, demo-events, demo-grafana"
           echo "               demo-locking, demo-purchase"
         '';
       };
