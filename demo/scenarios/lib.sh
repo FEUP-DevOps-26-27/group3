@@ -43,7 +43,20 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-step() { demo_heading "$*"; }
+# With DEMO_PAUSE=yes every step after the first waits for a key, so the
+# presenter can talk. q stops the scenario.
+STEP_COUNT=0
+pause() {
+  local key
+  [[ ${DEMO_PAUSE:-} == yes && -r /dev/tty ]] || return 0
+  read -r -s -n 1 -p "     ${DEMO_YELLOW}Enter: next step, q: stop${DEMO_RESET}" key < /dev/tty || return 0
+  printf '\r\033[K' > /dev/tty
+  [[ $key != [qQ] ]] || exit 130
+}
+step() {
+  ((STEP_COUNT++ == 0)) || pause
+  demo_heading "$*"
+}
 say() { printf '     %s\n' "$*"; }
 die() {
   demo_fail "$*" >&2
