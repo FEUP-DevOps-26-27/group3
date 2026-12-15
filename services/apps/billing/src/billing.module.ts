@@ -33,7 +33,7 @@ import { VenueChargesService } from './venue-charges/venue-charges.service';
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
-      envFilePath: ['apps/billing/.env', 'apps/billing/.env.example'],
+      envFilePath: 'apps/billing/.env',
       validate: validateEnv(envSchema),
     }),
     LoggingModule,
