@@ -23,15 +23,16 @@ export class ReservationCopyService {
   })
   async handleReservationCreated(payload: unknown): Promise<void> {
     const reservation = parsePayload(reservationCreated, payload);
+    const details = {
+      holderUserId: reservation.holderUserId,
+      total: new Prisma.Decimal(reservation.total),
+      expiresAt: new Date(reservation.expiresAt),
+    };
+    // Never touches the status: the reservation may have ended already.
     await this.prisma.reservationCopy.upsert({
       where: { reservationId: reservation.reservationId },
-      create: {
-        reservationId: reservation.reservationId,
-        holderUserId: reservation.holderUserId,
-        total: new Prisma.Decimal(reservation.total),
-        expiresAt: new Date(reservation.expiresAt),
-      },
-      update: {},
+      create: { reservationId: reservation.reservationId, ...details },
+      update: details,
     });
   }
 
@@ -55,9 +56,18 @@ export class ReservationCopyService {
 
   private async end(payload: unknown): Promise<void> {
     const { reservationId } = parsePayload(reservationEnded, payload);
-    await this.prisma.reservationCopy.updateMany({
+    // Each message type has its own queue, so this can arrive before
+    // ReservationCreated, which then fills in the details.
+    await this.prisma.reservationCopy.upsert({
       where: { reservationId },
-      data: { status: 'ENDED' },
+      create: {
+        reservationId,
+        holderUserId: '',
+        total: 0,
+        expiresAt: new Date(),
+        status: 'ENDED',
+      },
+      update: { status: 'ENDED' },
     });
   }
 }

@@ -20,7 +20,7 @@ describe('ReservationCopyService', () => {
     });
     const args = prisma.reservationCopy.upsert.mock.calls[0][0];
     expect(args.where).toEqual({ reservationId: 'r-917' });
-    expect(args.update).toEqual({});
+    expect(args.update).not.toHaveProperty('status');
     expect(args.create.total.toFixed(2)).toBe('50.00');
   });
 
@@ -28,10 +28,26 @@ describe('ReservationCopyService', () => {
     '%s stops payments for it',
     async (handler) => {
       await service[handler]({ reservationId: 'r-917' });
-      expect(prisma.reservationCopy.updateMany).toHaveBeenCalledWith({
-        where: { reservationId: 'r-917' },
-        data: { status: 'ENDED' },
-      });
+      const args = prisma.reservationCopy.upsert.mock.calls[0][0];
+      expect(args.where).toEqual({ reservationId: 'r-917' });
+      expect(args.update).toEqual({ status: 'ENDED' });
     },
   );
+
+  it('keeps a reservation ended when the end arrives before its creation', async () => {
+    await service.handleReservationCancelled({ reservationId: 'r-917' });
+    await service.handleReservationCreated({
+      reservationId: 'r-917',
+      holderUserId: 'ana',
+      total: '50.00',
+      expiresAt: '2026-12-01T18:14:00.000Z',
+    });
+    const [ended, created] = prisma.reservationCopy.upsert.mock.calls.map(
+      ([args]) => args,
+    );
+    expect({ ...ended.create, ...created.update }).toMatchObject({
+      status: 'ENDED',
+      holderUserId: 'ana',
+    });
+  });
 });
