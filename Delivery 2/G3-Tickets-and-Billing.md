@@ -445,7 +445,19 @@ The same compose file runs in production on one **AWS EC2 instance**, with the o
 - **Secrets** live only in the instance's `.env`, filled in from [`prod.env.example`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/prod.env.example).
 - **Continuous delivery.** [`cd.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/.github/workflows/cd.yml) runs when CI passes on `main`: it copies the compose files over SSH, pulls the images of that commit, restarts the stack, waits until every service is healthy, then removes the images no container uses (without that, the 20 GB disk filled up after about ten deploys). Deploys run one at a time.
 
-> **TODO (António):** instance type, free-tier or credits status, and why a VM with Docker Compose rather than Kubernetes (EKS) or a serverless platform, compared on at least one concrete property (cost, effort to operate). Also: does the instance have an Elastic IP? Without one, a stop and start changes the IP, and with it our sslip.io URLs and Group 4's routes.
+**The instance** is a `t4g.small` (2 vCPUs, 2 GiB of memory, ARM) running Amazon Linux 2023 in `eu-north-1` (Stockholm), the region of Group 4's Gateway. Its address, 13.53.98.231, is an **Elastic IP**: it survives a stop and start, so our sslip.io URLs and Group 4's routes keep working.
+
+**Why a virtual machine with Docker Compose.** We compared three options on cost and on the effort to operate them:
+
+| Option | Cost (list prices in `eu-north-1`, December 2026) | Effort and fit |
+|---|---|---|
+| **EC2 with Docker Compose** (chosen) | 0.0172 USD per hour for the instance and 0.005 for its public IPv4 address: about 16 USD per month, plus the disk | One machine to look after. The compose file we use locally also runs in production, with a few overrides. |
+| Kubernetes (EKS) | 0.10 USD per hour for the control plane alone: about 73 USD per month, before any worker node | Adds replicas, rolling updates and recovery from a failed node, but also manifests, an ingress and cluster upgrades to maintain. |
+| Serverless functions (Lambda) | Paid per request, so close to zero with little traffic | Does not fit the services as they are: they keep a connection open to RabbitMQ, check the outbox every 500 ms and run expiry jobs. They would have to be redesigned. |
+
+For two services with little traffic, the extra cost and work of Kubernetes buy availability the project does not need. The price of our choice is a **single point of failure**: if the instance stops, both services and their databases stop, and a deployment interrupts each service for a few seconds while its container is replaced. Both services are already container images, so they could move to Kubernetes without changing their code.
+
+**What we pay.** The instance is included in the free tier, through the [T4g free trial](https://repost.aws/articles/ARi_gf6vo6TuqNtMQdiYPKyA/announcing-amazon-ec2-t4g-free-trial-extension): 750 hours of `t4g.small` per month, enough to run one instance all month, until 31 December 2026. The trial covers instance hours only, not the public IPv4 address or the disk. After it ends, the instance costs the list price in the table.
 
 ## 2.6 Asynchronous messaging
 
