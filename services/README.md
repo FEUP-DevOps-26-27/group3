@@ -14,6 +14,78 @@ The API contracts are in `apps/<service>/openapi.json` (OpenAPI 3), written
 from the code by `npm run openapi:export`. Outside production (e.g. with
 `npm run start:*`) each service also serves Swagger UI at `/docs`.
 
+## The two services
+
+Paths are as seen through Group 4's Gateway. Every route needs a valid JWT;
+"holder", "payer" and "owner" are checked in the service and answer `403`
+otherwise. Both services also serve `/health/live`, `/health/ready` and
+`/metrics`.
+
+### Ticketing
+
+Full contract: [`apps/ticketing/openapi.json`](apps/ticketing/openapi.json).
+
+| Route | What it does | Who may call |
+|---|---|---|
+| `GET /ticketing/events/{eventId}/availability` | Tickets left of each ticket type | Any signed-in user |
+| `GET /ticketing/events/{eventId}/sales` | Sales of an event | `promoter` who owns the event |
+| `PUT /ticketing/events/{eventId}/ticket-types` | Set the ticket types and prices | `promoter` who owns the event |
+| `POST /reservations` | Reserve tickets (held for 10 minutes) | Any signed-in user |
+| `GET /reservations/{reservationId}` | A reservation (poll until `CONFIRMED`) | Its holder |
+| `DELETE /reservations/{reservationId}` | Cancel a held reservation | Its holder |
+| `GET /tickets/me` | My tickets | Any signed-in user |
+| `GET /tickets/{ticketId}` | A ticket, with its event and venue | Its holder |
+| `POST /tickets/{ticketId}/return` | Return a ticket (a refund follows) | Its holder |
+
+| Messages | Exchange |
+|---|---|
+| Publishes `ReservationCreated`, `ReservationExpired`, `ReservationCancelled`, `TicketsIssued`, `IssueRefused`, `TicketsCancelled` | `ticketing.events` |
+| Consumes `PaymentAuthorised` (then issues the tickets) | `billing.events` |
+| Consumes `EventPublished`, `EventPostponed`, `EventPlaceChanged`, `EventUpdated`, `EventCancelled`, `EventCompleted` (its copy of each event) | `events` (Group 2) |
+
+Variables that matter for Ticketing, besides the database, broker and gateway
+ones common to both ([`env.schema.ts`](libs/common/src/config/env.schema.ts)):
+
+| Variable | Default | What it is |
+|---|---|---|
+| `INTERNAL_PORT` | unset | Second port for `X-Service-Name` calls on a private network (see below) |
+| `EVENTS_URL`, `PLACES_URL` | unset | Group 2's Events and Group 5's Places, read when an event or venue is not in the local copy |
+| `RESERVATION_HOLD_SECONDS` | `600` | How long a reservation holds its tickets |
+| `RESERVATION_SWEEP_SECONDS` | `15` | How often expired reservations are released |
+
+### Billing
+
+Full contract: [`apps/billing/openapi.json`](apps/billing/openapi.json).
+
+| Route | What it does | Who may call |
+|---|---|---|
+| `POST /payments` | Pay for a reservation (authorise); needs an `Idempotency-Key` header | The reservation's holder |
+| `GET /payments/{paymentId}` | A payment, with its refunds and invoice | Its payer |
+| `GET /invoices/me` | My invoices and credit notes | Any signed-in user |
+| `GET /invoices/{invoiceId}` | An invoice, as JSON or as PDF (`Accept: application/pdf`) | Its owner |
+| `GET /venue-charges` | Venue charges | `promoter` (own), `admin` (all) |
+| `POST /venue-charges/{chargeId}/payments` | Pay a venue charge | `promoter` who owns it |
+
+Payments go to a fake provider: a card token starting with `tok_decline` is
+declined.
+
+| Messages | Exchange |
+|---|---|
+| Publishes `PaymentAuthorised`, `PaymentCaptured`, `AuthorisationReleased`, `RefundCompleted`, `VenueChargeCreated`, `VenueChargePaid` | `billing.events` |
+| Consumes `ReservationCreated`, `ReservationExpired`, `ReservationCancelled` (its copy of each reservation), `TicketsIssued` (capture and invoice), `IssueRefused` (release the authorisation), `TicketsCancelled` (refund and credit note) | `ticketing.events` |
+| Consumes `BookingConfirmed`, `BookingCancelled` (venue charges) | `places` (Group 5) |
+
+Its own variable:
+
+| Variable | Default | What it is |
+|---|---|---|
+| `VENUE_CHARGE_SWEEP_SECONDS` | `3600` | How often unpaid venue charges past their booking's last day expire |
+
+Every message uses the envelope agreed between the groups,
+`{ messageId, type, occurredAt, schemaVersion, payload }`
+([`contracts.ts`](libs/common/src/messaging/contracts.ts)). Each consumer
+queue is named `g3.<service>.<type>` and dead-letters to `<queue>.dlq`.
+
 ## Requirements
 
 Node.js 24 (24.15 or later), as in CI and the Docker images. `package.json`
@@ -60,8 +132,9 @@ passwords run `docker compose down -v` once.
 `docker compose` reads `.env` and stops with a clear message if a password is
 missing. The local broker's users get their passwords from the same file
 (`rabbitmq/render-definitions.sh` fills `rabbitmq/definitions.template.json`
-when the container starts). Group 4's real broker passwords go only in
-`apps/<service>/.env` or in the hosting platform's secrets.
+when the container starts). Production passwords, Group 4's broker included,
+go only in the `.env` on the EC2 instance (see `prod.env.example` and the
+root README's Deployment section).
 
 ## Database
 
@@ -82,14 +155,20 @@ In Docker, each service applies its pending migrations when it starts.
 ## Calls from other groups' services
 
 Users reach us through Group 4's Gateway with a JWT, which every protected
-route verifies. Other groups' services call some routes directly, with only an
-`X-Service-Name` header, as Groups 2 and 5 also do. Anyone could send that
-header, so ticketing accepts it only on a second port, `INTERNAL_PORT` (8091
-in compose), which is never published: only services on the same Docker
-network reach it. The public port ignores the header.
+route verifies.
+
+**In production**, Group 2 reads an event's sales through the Gateway too,
+forwarding the token of the promoter who is changing the event, so the usual
+rule applies: the promoter must own the event.
+
+**On a shared Docker network** (local or a combined compose), another group's
+service may instead call with only an `X-Service-Name` header, as Groups 2
+and 5 also accept. Anyone could send that header, so ticketing accepts it
+only on a second port, `INTERNAL_PORT` (8091 in compose), which is never
+published. The public port ignores the header.
 
 | Route | Service | Header |
 |---|---|---|
 | `GET /ticketing/events/{eventId}/sales` | Events (Group 2) | `X-Service-Name: events` |
 
-Group 2 points its `TICKETS_API_URL` at `http://<ticketing host>:8091`.
+There Group 2 points its `TICKETS_API_URL` at `http://<ticketing host>:8091`.
