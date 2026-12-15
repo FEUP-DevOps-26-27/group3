@@ -1,4 +1,11 @@
-import { Controller, Get, Headers, Param, Query, Res } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
 import {
   ApiOkResponse,
   ApiOperation,
@@ -6,7 +13,6 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Response } from 'express';
 import {
   Access,
   ApiProblem,
@@ -71,16 +77,17 @@ export class InvoicesController {
     @CurrentCaller() caller: Caller,
     @Param('invoiceId') invoiceId: string,
     @Headers('accept') accept: string | undefined,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<InvoiceView | Buffer> {
+  ): Promise<InvoiceView | StreamableFile> {
     if (accept?.includes('application/pdf')) {
       const { number, pdf } = await this.invoices.getInvoicePdf(
         caller,
         invoiceId,
       );
-      res.type('application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="${number}.pdf"`);
-      return pdf;
+      // A bare Buffer would be sent as JSON ({"type":"Buffer","data":[...]})
+      return new StreamableFile(pdf, {
+        type: 'application/pdf',
+        disposition: `inline; filename="${number}.pdf"`,
+      });
     }
     return this.invoices.getInvoice(caller, invoiceId);
   }
