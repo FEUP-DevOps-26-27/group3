@@ -63,7 +63,7 @@ jq -e '.status == "CANCELLED"' "$tmp/response" > /dev/null || {
 }
 new_reservation
 jq -n --arg id "$reservation" '{reservationId:$id,paymentToken:"tok_decline_e2e",billingDetails:{name:"E2E test",address:"Test address"}}' > "$tmp/body"
-key=$(cat /proc/sys/kernel/random/uuid)
+key=$(cat /proc/sys/kernel/random/uuid 2> /dev/null || uuidgen)
 # Billing consumes reservations asynchronously; retry only the documented unknown-reservation response.
 for ((i = 1; i <= 30; i++)); do
   status=$(curl --config "$tmp/attendee" -sS --connect-timeout 5 --max-time 20 -H 'Content-Type: application/json' -H "Idempotency-Key: $key" --data-binary "@$tmp/body" -o "$tmp/response" -w '%{http_code}' "$billing/payments")
@@ -93,7 +93,7 @@ if [[ -n ${VENUE_CHARGE_ID:-} ]]; then
     exit 2
   }
   jq -n --arg token "$PAYMENT_TOKEN" '{paymentToken:$token,billingDetails:{name:"E2E test",address:"Test address"}}' > "$tmp/body"
-  key=$(cat /proc/sys/kernel/random/uuid)
+  key=$(cat /proc/sys/kernel/random/uuid 2> /dev/null || uuidgen)
   call promoter POST "$billing/venue-charges/$VENUE_CHARGE_ID/payments" 201 "$tmp/body" "$key"
   jq -e --arg charge "$VENUE_CHARGE_ID" '.chargeId == $charge and .purpose == "VENUE_RENTAL" and .status == "CAPTURED" and (.invoiceId | type == "string")' "$tmp/response" > /dev/null || {
     demo_fail 'venue charge payment response' >&2

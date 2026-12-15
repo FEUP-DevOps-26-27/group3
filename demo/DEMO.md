@@ -78,6 +78,35 @@ Use a dedicated test event and ticket type with **exactly one ticket available**
 
 This demonstrates the effect of concurrency controls, rather than displaying a database lock. Avoid other activity on the test ticket type during the demo. If cancellation fails, the script prints the reservation ID for manual cleanup. A network failure may leave a reservation whose response was never received; check the test environment if a request has an unknown outcome. This scenario has not yet been rehearsed with live fixtures.
 
+## Scenarios with every group
+
+[`scenarios/`](scenarios) runs whole situations through Group 4's Gateway, against the real services of every group and with no mocks. Each one signs in, creates its own event, says what it is doing and stops at the first answer it did not expect. They need `bash`, `curl`, `jq` and, locally, Docker.
+
+| `scenarios/run.sh ...` | What it shows | Rubric |
+|---|---|---|
+| `end-to-end` | A promoter creates an event, books and pays the venue, and sells tickets; a client buys two and returns one | End-to-end scenario, messaging |
+| `access` | 401 without a token, 403 for the wrong role or someone else's data, then the allowed calls | Security |
+| `payment-problems` | A declined card, the same request sent twice, a reservation already paid or cancelled | Operations |
+| `last-ticket` | Two requests at once for one ticket: one 201, one 409 | Operations |
+| `event-cancelled` | Group 2 cancels the event and every ticket is refunded | Messaging, data |
+| `broker-down` | The broker stops; the message waits in the outbox and is delivered later | Resilience 1 |
+| `events-down` | Group 2 stops; sales go on and the circuit breaker opens, then closes | Resilience 2 |
+| `database-down` | `/health/ready` answers 503, then recovers | Health checks |
+| `trace` | One correlation id through both services, and the group that made a request fail | Observability 2 |
+| `seed` | Leaves one event on sale and one with a single ticket | |
+| `all` | Every scenario, without the seed | |
+
+**On this machine (default).** Start Group 4's integrated system once, from a clone of their repository:
+
+```bash
+node dcn_architecture/scripts/init-secrets.mjs
+docker compose -f compose.integration.yaml up -d --build
+```
+
+The scenarios create their own accounts there and give them their roles. The random password is kept in `demo/.env.accounts`, which Git ignores. Group 4's `integration/g3.yaml` builds our services from a fixed commit, so ask them to update it after we change something.
+
+**On the deployed system.** Set `DEMO_TARGET=aws` and the accounts, for example in `demo/.env` (loaded as explained below): `PROMOTER_EMAIL` and `PROMOTER_PASSWORD`, `CLIENT_EMAIL` and `CLIENT_PASSWORD`, or a `PROMOTER_TOKEN` and a `CLIENT_TOKEN`. Optionally add the same for `VENUE_MANAGER`; without it the scenario books a venue that already exists. The scenarios that stop containers are skipped there.
+
 ## Additional scenarios
 
 `demo-scenarios` runs cancellation and declined-payment checks with configured test fixtures. Ownership, promoter sales and venue-charge checks require the optional tokens and charge ID in `.env.example`; missing fixtures are reported as skipped. These scenarios also change test records.
