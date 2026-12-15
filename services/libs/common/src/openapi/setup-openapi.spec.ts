@@ -11,7 +11,7 @@ async function appWithDocs(): Promise<INestApplication<App>> {
     imports: [
       ConfigModule.forRoot({
         ignoreEnvFile: true,
-        load: [() => ({ SERVICE_NAME: 'ticketing' })],
+        load: [() => ({ SERVICE_NAME: 'ticketing', PORT: 8081 })],
       }),
       HealthModule.forRoot(),
     ],
@@ -57,6 +57,21 @@ describe('setupOpenApi', () => {
       .expect(200);
     expect(body.info.title).toBe('Ticketing API');
     expect(body.paths['/health/ready'].get.operationId).toBe('ready');
+    expect(Object.keys(body.paths['/health/ready'].get.responses)).toEqual([
+      '200',
+      '503',
+    ]);
+  });
+
+  it('lists where the service runs', async () => {
+    const { body } = await request(app.getHttpServer())
+      .get('/openapi.json')
+      .expect(200);
+    expect(body.servers.map((server: { url: string }) => server.url)).toEqual([
+      'https://ticketing.13-53-98-231.sslip.io',
+      'https://lo3ybtubmd.execute-api.eu-north-1.amazonaws.com',
+      'http://localhost:8081',
+    ]);
   });
 
   it('serves Swagger UI', async () => {

@@ -11,7 +11,9 @@ import {
   HealthCheckService,
   HealthIndicatorService,
 } from '@nestjs/terminus';
+import { ApiOperation, ApiResponse } from '@nestjs/swagger';
 import type { Response } from 'express';
+import type { SchemaObject } from '../validation/zod';
 import { READINESS_CHECKS, type ReadinessCheck } from './readiness-check';
 
 type Status = 'UP' | 'DOWN';
@@ -20,6 +22,24 @@ export interface HealthReport {
   status: Status;
   checks?: Record<string, Status>;
 }
+
+const healthSchema = (
+  status: Status,
+  checks?: Record<string, Status>,
+): SchemaObject => ({
+  type: 'object',
+  required: checks ? ['status', 'checks'] : ['status'],
+  properties: {
+    status: { type: 'string', enum: [status] },
+    ...(checks && {
+      checks: {
+        type: 'object',
+        additionalProperties: { type: 'string', enum: ['UP', 'DOWN'] },
+        example: checks,
+      },
+    }),
+  },
+});
 
 /**
  * Health check pattern; Liveness says the process is running, so an
@@ -35,11 +55,28 @@ export class HealthController {
   ) {}
 
   @Get('live')
+  @ApiOperation({ summary: 'Whether the process is running' })
+  @ApiResponse({
+    status: 200,
+    description: 'The process is running',
+    schema: healthSchema('UP'),
+  })
   live(): HealthReport {
     return { status: 'UP' };
   }
 
   @Get('ready')
+  @ApiOperation({ summary: 'Whether the service can take requests' })
+  @ApiResponse({
+    status: 200,
+    description: 'Ready',
+    schema: healthSchema('UP', { database: 'UP', broker: 'UP' }),
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'Not ready: a dependency the service needs is down',
+    schema: healthSchema('DOWN', { database: 'DOWN', broker: 'UP' }),
+  })
   async ready(
     @Res({ passthrough: true }) res: Response,
   ): Promise<HealthReport> {

@@ -2224,9 +2224,28 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "The process is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "UP"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         },
+        "summary": "Whether the process is running",
         "tags": [
           "Health"
         ]
@@ -2238,9 +2257,79 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "UP"
+                      ]
+                    },
+                    "checks": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "enum": [
+                          "UP",
+                          "DOWN"
+                        ]
+                      },
+                      "example": {
+                        "database": "UP",
+                        "broker": "UP"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready: a dependency the service needs is down",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "DOWN"
+                      ]
+                    },
+                    "checks": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "enum": [
+                          "UP",
+                          "DOWN"
+                        ]
+                      },
+                      "example": {
+                        "database": "DOWN",
+                        "broker": "UP"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
+        "summary": "Whether the service can take requests",
         "tags": [
           "Health"
         ]
@@ -2268,7 +2357,20 @@
     "contact": {}
   },
   "tags": [],
-  "servers": [],
+  "servers": [
+    {
+      "url": "https://ticketing.13-53-98-231.sslip.io",
+      "description": "Production"
+    },
+    {
+      "url": "https://lo3ybtubmd.execute-api.eu-north-1.amazonaws.com",
+      "description": "Production, through Group 4's Gateway (not /health or /metrics)"
+    },
+    {
+      "url": "http://localhost:8081",
+      "description": "Local"
+    }
+  ],
   "components": {
     "securitySchemes": {
       "bearer": {
