@@ -1,0 +1,54 @@
+# Local test mode: the whole stack without the other groups.
+#
+#   npm run local:up      (same as the command below)
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build --wait
+#
+# Adds a stand-in for Group 4's gateway that publishes a signing key and signs
+# tokens for test users (scripts/local/gateway.mts), and points both services
+# at it. Group 2's and Group 5's HTTP APIs stay off (EVENTS_URL and PLACES_URL
+# empty): their data arrives as broker messages from `npm run local:seed`.
+# The services' code is the same as in production; only these variables change.
+# Never use this file on a server: anyone could get a token from it.
+
+services:
+  local-gateway:
+    container_name: local-gateway
+    image: node:24-alpine
+    command: ['node', '/gateway/gateway.mts']
+    environment:
+      NODE_ENV: development
+      PORT: 8080
+      # Tokens say they come from the gateway at localhost:8080, as when Group
+      # 4's gateway runs on the host
+      JWT_ISSUER: http://localhost:8080
+      JWT_AUDIENCE: dcn-event-platform
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./scripts/local/gateway.mts:/gateway/gateway.mts:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/health']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  ticketing:
+    environment:
+      # Not production, so Swagger UI is served at /docs
+      NODE_ENV: test
+      GATEWAY_URL: http://local-gateway:8080
+      JWT_ISSUER: http://localhost:8080
+      EVENTS_URL: ''
+      PLACES_URL: ''
+    depends_on:
+      local-gateway:
+        condition: service_healthy
+
+  billing:
+    environment:
+      NODE_ENV: test
+      GATEWAY_URL: http://local-gateway:8080
+      JWT_ISSUER: http://localhost:8080
+    depends_on:
+      local-gateway:
+        condition: service_healthy
