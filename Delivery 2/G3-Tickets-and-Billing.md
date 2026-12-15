@@ -91,7 +91,7 @@ Figure 1 shows our two services, their databases, Group 4's Gateway, Users servi
 - **sync**: a synchronous HTTP call, labelled with its REST endpoint;
 - **async**: a message, labelled with the RabbitMQ exchange (section 1.4) and the routing keys (message types) that travel on it.
 
-![Group 3 architecture and its integrations](architecture.png){ width=100% }
+![Group 3 architecture and its integrations](architecture.png)
 
 *Figure 1: Group 3's subsystem and the services it interacts with.*
 
