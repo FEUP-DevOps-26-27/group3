@@ -10,7 +10,7 @@ Devops and Cloud Computing - COSN Delivery 2 - December 2026
 - Diogo Silva - up202500542
 - Eduardo Miranda - up202210537
 - Eduardo Pio - up202510622
-- Pedro Costa - up202216180
+- Pedro Costa - up202206180
 
 **Problem:** The Event Management system lets promoters organize events at venues and lets users buy tickets for them. It is built as microservices by five groups. Group 3 builds the part that sells tickets and handles money: attendees reserve and pay for tickets, return them and get refunds; promoters set ticket types and prices, see their sales and pay for the venues they book. Sales must never exceed an event's capacity, nobody may be charged twice or charged without receiving tickets, and every payment, invoice and refund must be recorded.
 
@@ -86,61 +86,14 @@ Links point to the `main` branch of the repository. Class material is cited by d
 
 ## 1.1 Architecture diagram
 
-Figure 1 shows our two services, their databases, Group 4's Gateway, Users service and message broker, and the services of Groups 2 and 5 we interact with. Every arrow is labelled:
+Figure 1 shows our two services, their databases, Group 4's Gateway, Users service and message broker, and the services of Groups 1, 2 and 5 we interact with. Every arrow is labelled:
 
 - **sync**: a synchronous HTTP call, labelled with its REST endpoint;
 - **async**: a message, labelled with the RabbitMQ exchange (section 1.4) and the routing keys (message types) that travel on it.
 
-```mermaid
-flowchart LR
-  user([Attendee / promoter])
-
-  subgraph G4[Group 4]
-    gw[API Gateway]
-    users[Users service]
-    mq{{RabbitMQ broker<br/>Amazon MQ}}
-  end
-
-  subgraph G3[Group 3: Tickets and Billing]
-    tk[Ticketing<br/>:8081 public, :8091 internal]
-    bl[Billing<br/>:8082]
-    tkdb[(ticketing<br/>PostgreSQL)]
-    bldb[(billing<br/>PostgreSQL)]
-  end
-
-  g2[Group 2<br/>Events]
-  g5[Group 5<br/>Places]
-
-  user -->|"sync: POST /users/login"| gw
-  gw -->|"sync: POST /users/login"| users
-  user -->|"sync: HTTPS + Bearer JWT"| gw
-  gw -->|"sync: /reservations/*, /tickets/*, /ticketing/*"| tk
-  gw -->|"sync: /payments/*, /invoices/*, /venue-charges/*"| bl
-  tk -->|"sync: GET /.well-known/jwks.json"| gw
-  bl -->|"sync: GET /.well-known/jwks.json"| gw
-
-  tk -->|"sync: GET /events/{eventId}"| g2
-  tk -->|"sync: GET /venues/{placeId}"| g5
-  g2 -->|"sync: GET /ticketing/events/{eventId}/sales (promoter's JWT)"| gw
-
-  tk --- tkdb
-  bl --- bldb
-
-  tk -->|"async: ticketing.events / ReservationCreated, ReservationExpired, ReservationCancelled, TicketsIssued, IssueRefused, TicketsCancelled"| mq
-  bl -->|"async: billing.events / PaymentAuthorised, PaymentCaptured, AuthorisationReleased, RefundCompleted, VenueChargeCreated, VenueChargePaid"| mq
-  g2 -->|"async: events / EventPublished, EventPostponed, EventPlaceChanged, EventUpdated, EventCancelled, EventCompleted"| mq
-  g5 -->|"async: places / BookingConfirmed, BookingCancelled"| mq
-
-  mq -->|"async: events / Event* ; billing.events / PaymentAuthorised (queues g3.ticketing.*)"| tk
-  mq -->|"async: ticketing.events / Reservation*, TicketsIssued, IssueRefused, TicketsCancelled ; places / Booking* (queues g3.billing.*)"| bl
-  mq -->|"async: billing.events / VenueChargePaid"| g2
-  tk -.->|"async: system.logs / g3.ticketing.&lt;level&gt;"| mq
-  bl -.->|"async: system.logs / g3.billing.&lt;level&gt;"| mq
-```
+![Group 3 architecture and its integrations](architecture.png){ width=100% }
 
 *Figure 1: Group 3's subsystem and the services it interacts with.*
-
-> **TODO (Pedro):** turn the Mermaid source into an image for the PDF (the PDF does not render Mermaid), keeping every label. Confirm whether Group 1's Reviews service calls Ticketing to check that a user holds a ticket; if it does, add that arrow with its endpoint.
 
 The same arrows, as tables, so that every label can be checked against the code:
 
@@ -154,6 +107,7 @@ The same arrows, as tables, so that every label can be checked against the code:
 | Ticketing | Events (G2) | `GET /events/{eventId}` | [`upstream.client.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/ticketing/src/events/upstream.client.ts) |
 | Ticketing | Places (G5) | `GET /venues/{placeId}` | [`upstream.client.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/ticketing/src/events/upstream.client.ts) |
 | Events (G2) | Gateway (G4) → Ticketing | `GET /ticketing/events/{eventId}/sales`, with the promoter's JWT | [`events.controller.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/ticketing/src/events/events.controller.ts), [`internal-listener.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/internal-listener.ts) |
+| Reviews (G1) | Gateway (G4) → Ticketing | `GET /tickets/me?eventId={eventId}`, with the reviewer’s JWT, to check attendance | [`clients/tickets.py`](https://github.com/FEUP-DevOps-26-27/Group-1/blob/main/src/review_service/clients/tickets.py) |
 | Prometheus | Ticketing, Billing | `GET /metrics` | [`prometheus.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/observability/prometheus.yml) |
 
 The asynchronous arrows are listed with their queues in Table 6 (section 1.4).
