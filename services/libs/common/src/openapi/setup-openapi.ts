@@ -7,16 +7,22 @@ import {
 } from '@nestjs/swagger';
 import { BEARER_AUTH } from '../auth/access';
 
-function titleOf(app: INestApplication): string {
-  const name = app.get(ConfigService).getOrThrow<string>('SERVICE_NAME');
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} API`;
-}
+const GATEWAY = 'https://lo3ybtubmd.execute-api.eu-north-1.amazonaws.com';
 
 /** Builds the OpenAPI document from the app's controllers. */
 export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
+  const env = app.get(ConfigService);
+  const name = env.getOrThrow<string>('SERVICE_NAME');
+  const port = env.getOrThrow<number>('PORT');
   const config = new DocumentBuilder()
-    .setTitle(titleOf(app))
+    .setTitle(`${name.charAt(0).toUpperCase()}${name.slice(1)} API`)
     .setVersion('0.1.0')
+    .addServer(`https://${name}.13-53-98-231.sslip.io`, 'Production')
+    .addServer(
+      GATEWAY,
+      "Production, through Group 4's Gateway (not /health or /metrics)",
+    )
+    .addServer(`http://localhost:${port}`, 'Local')
     .addBearerAuth(
       {
         type: 'http',
