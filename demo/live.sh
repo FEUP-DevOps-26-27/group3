@@ -15,7 +15,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/scenarios/lib.sh"
 export DEMO_TARGET DEMO_PAUSE=yes
 
 STATE_VARS='EVENT_ID EVENT_TITLE TICKET_TYPE_ID RESERVATION_ID PAYMENT_ID TICKET_ID INVOICE_ID'
-for var in $STATE_VARS; do printf -v "$var" ''; done
+for var in $STATE_VARS; do printf -v "$var" '%s' ''; done
 STATE=$TMP/state
 
 # The locals have odd names because printf -v would set a local of the same name.
@@ -43,7 +43,7 @@ forget_purchase() { RESERVATION_ID='' PAYMENT_ID='' TICKET_ID='' INVOICE_ID=''; 
 
 save_state() {
   local var
-  for var in $STATE_VARS; do printf '%s=%q\n' "$var" "${!var}"; done > "$STATE"
+  for var in $STATE_VARS; do printf '%s=%q\n' "$var" "${!var:-}"; done > "$STATE"
 }
 # run [-n] <command>: in a subshell, so that a failed check or q returns to the
 # menu. -n keeps the chosen event and purchase, for commands with their own.
@@ -477,6 +477,25 @@ menu() {
 EOF
 }
 
+preflight() {
+  local code=0
+  [[ $DEMO_TARGET == local ]] || return 0
+  curl -sS -o /dev/null --connect-timeout 3 --max-time 5 "$GATEWAY/" 2> /dev/null || code=$?
+  ((code == 7 || code == 28)) || return 0
+  cat << EOF >&2
+Nothing answers on $GATEWAY.
+DEMO_TARGET=local needs Group 4's integrated stack. From a clone of their repository:
+
+  node dcn_architecture/scripts/init-secrets.mjs
+  docker compose -f compose.integration.yaml up -d --build
+
+Wait until the containers are healthy, then run this again. Without DEMO_TARGET the
+script uses the deployed system, which has everything except options g to j.
+EOF
+  exit 1
+}
+
+preflight
 accounts
 if [[ $DEMO_TARGET == aws && ${DEMO_YES:-} != yes ]]; then
   read -r -p 'This creates events, reservations and payments on the deployed system, with the fake card provider. Type yes: ' answer || exit 1
