@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# The live demo: a menu of steps on the deployed system, each one pausing so the
-# presenter can talk. One account with the client, promoter and venue-manager
-# roles is enough: DEMO_TOKEN, or DEMO_EMAIL and DEMO_PASSWORD, or the prompt.
+# The live demo of Ticketing and Billing: the normal purchase, then what happens
+# when things go wrong. Each step pauses so the presenter can talk.
+# One account with the client, promoter and venue-manager roles is enough:
+# DEMO_TOKEN, or DEMO_EMAIL and DEMO_PASSWORD, or the prompt. A second account
+# (OTHER_TOKEN, or OTHER_EMAIL and OTHER_PASSWORD) adds the 403 check.
 # DEMO_EVENT (a title or an id) chooses the event at the start.
-# DEMO_TARGET=local runs it on Group 4's stack instead, as the scenarios do.
+# DEMO_TARGET=local runs it on Group 4's stack, where the outages also run.
 DEMO_TARGET=${DEMO_TARGET:-aws}
 source "$(dirname -- "${BASH_SOURCE[0]}")/scenarios/lib.sh"
 [[ -t 0 && -t 1 ]] || {
@@ -43,13 +45,18 @@ save_state() {
   local var
   for var in $STATE_VARS; do printf '%s=%q\n' "$var" "${!var}"; done > "$STATE"
 }
-# run <command>: in a subshell, so that a failed check or q returns to the menu.
+# run [-n] <command>: in a subshell, so that a failed check or q returns to the
+# menu. -n keeps the chosen event and purchase, for commands with their own.
 run() {
-  local code
+  local code save=yes
+  [[ $1 != -n ]] || {
+    save=''
+    shift
+  }
   trap ':' INT
   (
     trap - INT
-    trap save_state EXIT
+    [[ -z $save ]] || trap save_state EXIT
     "$@"
   )
   code=$?
@@ -97,32 +104,21 @@ forget_accounts() {
   rm -f -- "$TMP"/*.auth
 }
 sign_in_all() {
-  step 'Signing in: Users service (Group 4)'
+  step 'Signing in'
   sign_in client client
   sign_in promoter promoter
   if [[ $DEMO_TARGET == local ]] || claims client | jq -e '.roles | tostring | contains("venue-manager")' > /dev/null; then
     sign_in venue_manager venue-manager
   fi
+  [[ $DEMO_TARGET == local || -n ${OTHER_TOKEN:-}${OTHER_EMAIL:-} ]] && sign_in other client
   say "token valid until $(claims client | jq -r '.exp | localtime | strftime("%H:%M")')"
 }
 
 # ---- Menu actions ----
-who_am_i() {
-  step 'Who is signed in: the token comes from Users (Group 4)'
-  say "$(claims client | jq -c '{sub, email, roles, iss}')"
-  step 'Without a token: 401'
-  call 401 - GET /tickets/me
-  call 401 - GET /invoices/me
-  step 'With the token: allowed'
-  call 200 client GET /tickets/me
-  say "$(body .total) tickets"
-  call 200 client GET /invoices/me
-  say "$(body .total) invoices"
-}
-
+# ---- The normal flow ----
 choose_event() {
   local page=1 n wanted list=$TMP/onsale id
-  step 'Events on sale: published in Events (Group 2), with what Ticketing has left'
+  step 'Events on sale, with what Ticketing has left of each'
   : > "$TMP/events"
   while :; do
     request - GET "/events?page=$page&limit=50"
@@ -162,51 +158,38 @@ availability() {
   body -r '"     sales \(.salesStatus), starts \(.startDateTime)", (.ticketTypes[] | "     \(.name): \(.available) left at \(.price) EUR")'
 }
 
-reserve_tickets() {
-  local n i quantity
+reserve_tickets() { # reserve_tickets [quantity]: without it, asks for the type and quantity
+  local n i=1 quantity=${1:-}
   need EVENT_ID 'choose an event'
-  call 200 client GET "/ticketing/events/$EVENT_ID/availability"
+  request client GET "/ticketing/events/$EVENT_ID/availability"
+  [[ $STATUS == 200 ]] || die "availability: HTTP $STATUS"
   n=$(body '.ticketTypes | length')
   ((n > 0)) || die 'this event has no ticket types'
-  body -r '.ticketTypes | to_entries[] | "     \(.key + 1)) \(.value.name): \(.value.available) left at \(.value.price) EUR"'
-  pick i "$n" 'Ticket type'
+  if [[ -z $quantity ]]; then
+    body -r '.ticketTypes | to_entries[] | "     \(.key + 1)) \(.value.name): \(.value.available) left at \(.value.price) EUR"'
+    pick i "$n" 'Ticket type'
+    while :; do
+      ask quantity 'How many' 2
+      [[ $quantity =~ ^[1-9][0-9]?$ ]] && break
+    done
+  fi
   TICKET_TYPE_ID=$(body -r --argjson i "$((i - 1))" '.ticketTypes[$i].ticketTypeId')
-  while :; do
-    ask quantity 'How many' 2
-    [[ $quantity =~ ^[1-9][0-9]?$ ]] && break
-  done
-  step "The client reserves $quantity: Ticketing holds them while the client pays"
+  step "The client reserves $quantity $(body -r --argjson i "$((i - 1))" '.ticketTypes[$i].name'): Ticketing holds them while the client pays"
   forget_purchase
   reserve "$quantity"
 }
 
 pay_reservation() {
-  local card key
+  local key
   need RESERVATION_ID 'reserve tickets'
-  say '1) a card that works (tok_ok)'
-  say '2) a card the bank declines (tok_decline_demo)'
-  pick card 2 'Card'
-  if ((card == 2)); then
-    step 'The bank declines the card: Billing answers 402'
-    try_pay tok_decline_demo "$(new_uuid)"
-    [[ $STATUS == 402 ]] || die "declined card: HTTP $STATUS, expected 402"
-    demo_pass "POST /payments -> 402 ($(body .type))"
-    call 200 client GET "/reservations/$RESERVATION_ID"
-    check 'the reservation is still HELD, so the client can try another card' '.status == "HELD"'
-    return
-  fi
-  step 'The client pays: Billing authorises the payment'
+  step 'The client pays: Billing authorises the card'
   key=$(new_uuid)
   try_pay tok_ok "$key"
   [[ $STATUS == 202 ]] || die "payment: HTTP $STATUS, expected 202"
   PAYMENT_ID=$(body .paymentId)
   demo_pass "POST /payments -> 202"
   say "payment $PAYMENT_ID, $(body .amount) EUR, $(body .status)"
-  step 'The same request again, as after a timeout: the same Idempotency-Key, one charge'
-  try_pay tok_ok "$key"
-  [[ $STATUS == 202 ]] || die "repeated payment: HTTP $STATUS, expected 202"
-  check "the same payment $PAYMENT_ID" ".paymentId == \"$PAYMENT_ID\""
-  step 'Through the broker: Ticketing issues the tickets, then Billing captures and invoices'
+  step 'Through the broker: Ticketing issues the tickets, then Billing captures the payment and invoices'
   wait_tickets
   say "first ticket $TICKET_ID, invoice $INVOICE_ID"
 }
@@ -225,7 +208,7 @@ pick_ticket() { # sets TICKET_ID to one of the client's valid tickets, unless on
 show_ticket() {
   local payment=$PAYMENT_ID invoice=$INVOICE_ID
   pick_ticket
-  step 'The ticket: Ticketing, with the venue read from Places (Group 5)'
+  step 'The ticket: Ticketing, with the venue of the event'
   call 200 client GET "/tickets/$TICKET_ID"
   [[ $(body .reservationId) == "$RESERVATION_ID" ]] || payment='' invoice=''
   body -r '"     \(.event.title), \(.event.startDateTime)",
@@ -245,7 +228,8 @@ show_ticket() {
 return_ticket() {
   local price refunded=0 notes=0 payment=$PAYMENT_ID invoice=$INVOICE_ID
   pick_ticket
-  call 200 client GET "/tickets/$TICKET_ID"
+  request client GET "/tickets/$TICKET_ID"
+  [[ $STATUS == 200 ]] || die "ticket: HTTP $STATUS"
   price=$(body .price)
   [[ $(body .reservationId) == "$RESERVATION_ID" ]] || payment='' invoice=''
   if [[ -n $payment ]]; then
@@ -256,7 +240,7 @@ return_ticket() {
     request client GET '/invoices/me?type=credit-note&pageSize=100'
     notes=$(body --arg i "$invoice" '[.items[]? | select(.relatesTo == $i)] | length')
   fi
-  step "The client returns the ticket ($price EUR): Ticketing, then Billing refunds it"
+  step "The client returns a ticket ($price EUR): Ticketing frees it, Billing refunds it"
   call 202 client POST "/tickets/$TICKET_ID/return"
   wait_for 'the ticket is RETURNED' client "/tickets/$TICKET_ID" '.status == "RETURNED"'
   if [[ -n $payment ]]; then
@@ -270,60 +254,195 @@ return_ticket() {
   TICKET_ID=''
 }
 
-sales() {
+promoter_view() {
   need EVENT_ID 'choose an event'
   step "The promoter's sales for $EVENT_TITLE: Ticketing"
   call 200 promoter GET "/ticketing/events/$EVENT_ID/sales"
   body -r '"     sales \(.salesStatus), \(.taken) of \(.maxTickets) taken",
     (.ticketTypes[] | "     \(.name): \(.sold) sold, \(.returned) returned, \(.held) held, \(.available) available")'
+  step "What the promoter owes for the venue: Billing"
+  call 200 promoter GET "/venue-charges?eventId=$EVENT_ID"
+  (($(body '.items | length') > 0)) || say 'no venue charges for this event'
+  body -r '.items[:5][] | "     \(.amount) EUR, due \(.amountDue) EUR, \(.status), last day \(.lastDay)"'
 }
 
-venue_charges() {
-  step "The promoter's venue charges: Billing${EVENT_ID:+, for $EVENT_TITLE}"
-  call 200 promoter GET "/venue-charges${EVENT_ID:+?eventId=$EVENT_ID}"
-  (($(body '.items | length') > 0)) || say 'no venue charges'
-  body -r '.items[:10][] | "     \(.amount) EUR, due \(.amountDue) EUR, \(.status), last day \(.lastDay)"'
+purchase() {
+  need EVENT_ID 'choose an event'
+  availability
+  reserve_tickets 2
+  pay_reservation
+  show_ticket
+  return_ticket
+  promoter_view
+  passed 'reserved, paid, ticketed, invoiced and refunded'
 }
 
-new_event() {
-  local title
-  ask title 'Title' "Demo concert $RANDOM"
-  step '1. The promoter creates the event: Events (Group 2)'
-  register_promoter
-  create_event "$title"
-  EVENT_TITLE=$title TICKET_TYPE_ID=''
+# ---- When things go wrong ----
+# test_event <ticket types>: a new event on sale, made through Events and
+# Places without showing it, for the cases that need one of their own.
+test_event() {
+  say 'Preparing an event of its own (Events and Places, not shown)...'
+  (
+    register_promoter
+    create_event "Demo $1 $RANDOM"
+    book_venue
+    publish_event
+    set_ticket_types "$2"
+    printf 'EVENT_ID=%q TICKET_TYPE_ID=%q\n' "$EVENT_ID" "$TICKET_TYPE_ID" > "$TMP/test-event"
+  ) > "$TMP/setup.log" 2>&1 || {
+    cat "$TMP/setup.log"
+    die 'could not prepare the event'
+  }
+  source "$TMP/test-event"
   forget_purchase
-  step '2. The promoter books a venue: Events calls Places (Group 5)'
-  book_venue
-  step '3. BookingConfirmed reaches Billing, which charges the venue to the promoter'
-  wait_for 'the venue charge exists' promoter "/venue-charges?eventId=$EVENT_ID" '.items | length > 0'
-  local charge
-  charge=$(body '.items[0].chargeId')
-  say "charge $charge, $(body '.items[0].amountDue') EUR, $(body '.items[0].status')"
-  OPTS=(-H "Idempotency-Key: $(new_uuid)")
-  call 201 promoter POST "/venue-charges/$charge/payments" '{"paymentToken":"tok_ok","billingDetails":{"name":"Demo Promoter","address":"Rua da Demo 2, Porto"}}'
-  OPTS=()
-  wait_for 'the venue charge is paid' promoter "/venue-charges?eventId=$EVENT_ID" '.items[0].status == "PAID"'
-  step '4. The promoter publishes it: EventPublished reaches Ticketing, which opens the sales'
-  publish_event
-  set_ticket_types '[{"name":"General","price":"25.00","quantity":80},{"name":"VIP","price":"60.00","quantity":20}]'
-  call 200 client GET "/ticketing/events/$EVENT_ID/availability"
-  body -r '.ticketTypes[] | "     \(.name): \(.available) left at \(.price) EUR"'
 }
 
-scenario() {
-  local names='end-to-end access payment-problems last-ticket event-cancelled seed' outages='broker-down events-down database-down trace'
-  local -a list
-  local name i=0 n note
-  read -r -a list <<< "$names $outages"
-  for name in "${list[@]}"; do
-    ((++i))
-    note=''
-    [[ $DEMO_TARGET == local || " $outages " != *" $name "* ]] || note=' (local stack only)'
-    printf '     %2d) %-17s %s%s\n' "$i" "$name" "$(sed -n '2s/^# //p' "$DEMO_DIR/scenarios/$name.sh")" "$note"
+declined_card() {
+  need EVENT_ID 'choose an event'
+  step 'The client reserves one ticket'
+  reserve_tickets_quietly 1
+  step 'The bank declines the card: Billing answers 402, and nothing is charged'
+  try_pay tok_decline_demo "$(new_uuid)"
+  [[ $STATUS == 402 ]] || die "declined card: HTTP $STATUS, expected 402"
+  demo_pass "POST /payments -> 402 ($(body .type))"
+  call 200 client GET "/reservations/$RESERVATION_ID"
+  check 'the reservation is still HELD: the ticket stays the client'"'"'s while they try again' '.status == "HELD"'
+  step 'Another card works'
+  try_pay tok_ok "$(new_uuid)"
+  [[ $STATUS == 202 ]] || die "payment: HTTP $STATUS, expected 202"
+  PAYMENT_ID=$(body .paymentId)
+  demo_pass "POST /payments -> 202"
+  wait_tickets
+  passed 'a declined card did not lose the reservation'
+}
+
+paid_twice() {
+  local key
+  need EVENT_ID 'choose an event'
+  step 'The client reserves one ticket'
+  reserve_tickets_quietly 1
+  step 'The client clicks Pay, and the answer is slow, so they click again'
+  key=$(new_uuid)
+  try_pay tok_ok "$key"
+  [[ $STATUS == 202 ]] || die "payment: HTTP $STATUS, expected 202"
+  PAYMENT_ID=$(body .paymentId)
+  demo_pass "first click -> 202, payment $PAYMENT_ID"
+  try_pay tok_ok "$key"
+  [[ $STATUS == 202 ]] || die "second click: HTTP $STATUS, expected 202"
+  check 'second click, same Idempotency-Key -> the same payment, not a new charge' ".paymentId == \"$PAYMENT_ID\""
+  wait_tickets
+  step 'A new payment for a reservation already paid: 409'
+  try_pay tok_ok "$(new_uuid)"
+  [[ $STATUS == 409 ]] || die "second payment: HTTP $STATUS, expected 409"
+  demo_pass "POST /payments -> 409 ($(body .type))"
+  call 200 client GET "/payments/$PAYMENT_ID"
+  say "charged once: $(body .amount) EUR"
+  passed 'the client was charged once'
+}
+
+last_ticket() {
+  local EVENT_ID EVENT_TITLE TICKET_TYPE_ID n
+  step 'An event with one ticket left'
+  test_event 'last ticket' '[{"name":"Last one","price":"25.00","quantity":1}]'
+  call 200 client GET "/ticketing/events/$EVENT_ID/availability"
+  say "$(body '.ticketTypes[0] | "\(.name): \(.available) left"')"
+  step 'Two clients ask for it at the same moment'
+  reserve_json 1 > "$TMP/json"
+  for n in 1 2; do
+    curl -sS --max-time 20 --config "$TMP/client.auth" -H 'Content-Type: application/json' --data-binary "@$TMP/json" \
+      -o "$TMP/race$n" -w '%{http_code}' "$GATEWAY/reservations" > "$TMP/code$n" &
   done
-  pick n "${#list[@]}" 'Scenario'
-  DEMO_YES=yes "$DEMO_DIR/scenarios/${list[n - 1]}.sh"
+  wait
+  say "request 1: $(cat "$TMP/code1"), request 2: $(cat "$TMP/code2")"
+  [[ $(cat "$TMP/code1")/$(cat "$TMP/code2") =~ ^(201/409|409/201)$ ]] || die 'expected one 201 and one 409'
+  demo_pass 'one gets it (201), the other is told it is sold out (409)'
+  call 200 client GET "/ticketing/events/$EVENT_ID/availability"
+  check 'nothing left, and nothing oversold' '.ticketTypes[0].available == 0'
+  step 'The winner cancels: the ticket is back on sale'
+  for n in 1 2; do [[ $(cat "$TMP/code$n") != 201 ]] || RESERVATION_ID=$(jq -r .reservationId "$TMP/race$n"); done
+  call 204 client DELETE "/reservations/$RESERVATION_ID"
+  call 200 client GET "/ticketing/events/$EVENT_ID/availability"
+  check 'one ticket available again' '.ticketTypes[0].available == 1'
+  step 'Asking for more than there are: 409'
+  call 409 client POST /reservations "$(reserve_json 5)"
+  say "$(body '"\(.type): \(.detail)"')"
+  passed 'the last ticket was sold once'
+}
+
+cancelled_reservation() {
+  local i
+  need EVENT_ID 'choose an event'
+  step 'The client reserves one ticket and tries a card that is declined'
+  reserve_tickets_quietly 1
+  try_pay tok_decline_demo "$(new_uuid)"
+  [[ $STATUS == 402 ]] || die "declined card: HTTP $STATUS, expected 402"
+  demo_pass 'Billing knows the reservation (402 for the declined card)'
+  step 'The client cancels the reservation, in another tab'
+  call 204 client DELETE "/reservations/$RESERVATION_ID"
+  step 'Then pays in the first tab: Billing has heard of the cancellation and refuses'
+  # A card that is declined, so a slow cancellation cannot end in a real charge.
+  for ((i = 0; i < 20; i++)); do
+    try_pay tok_decline_demo "$(new_uuid)"
+    [[ $STATUS == 402 ]] || break
+    sleep 1
+  done
+  [[ $STATUS == 409 ]] || die "payment of a cancelled reservation: HTTP $STATUS, expected 409"
+  demo_pass "POST /payments -> 409 ($(body .type))"
+  forget_purchase
+  passed 'nobody pays for a ticket they gave up'
+}
+
+no_access() {
+  step 'Without a token: 401'
+  call 401 - GET /tickets/me
+  call 401 - GET /invoices/me
+  step 'With a token that was tampered with: 401'
+  sed 's/\.[^.]*"$/.invalid-signature"/' "$TMP/client.auth" > "$TMP/tampered.auth"
+  call 401 tampered GET /tickets/me
+  step "Someone else's ticket or invoice: 403"
+  if [[ -f $TMP/other.auth ]]; then
+    reserve_tickets_quietly 1
+    call 403 other GET "/reservations/$RESERVATION_ID"
+    call 204 client DELETE "/reservations/$RESERVATION_ID"
+    forget_purchase
+  else
+    demo_skip 'needs a second account: set OTHER_TOKEN, or OTHER_EMAIL and OTHER_PASSWORD'
+  fi
+  passed 'only the owner gets in'
+}
+
+event_cancelled() {
+  local EVENT_ID EVENT_TITLE TICKET_TYPE_ID RESERVATION_ID PAYMENT_ID TICKET_ID INVOICE_ID
+  step 'An event with two tickets sold'
+  test_event 'cancelled' '[{"name":"General","price":"25.00","quantity":10}]'
+  reserve 2
+  pay
+  wait_tickets
+  step 'The promoter cancels the event: Events tells Ticketing and Billing through the broker'
+  call 204 promoter POST "/events/$EVENT_ID/cancel" '{"reason":"Demo: the artist is ill"}'
+  step 'Ticketing cancels the tickets and Billing refunds them, with no one asking'
+  wait_for 'the ticket is CANCELLED' client "/tickets/$TICKET_ID" '.status == "CANCELLED"'
+  wait_for 'both tickets were refunded' client "/payments/$PAYMENT_ID" '.amountRefunded == "50.00"'
+  call 409 client POST /reservations "$(reserve_json 1)"
+  say "no more sales: $(body .type)"
+  passed 'a cancelled event refunds everyone'
+}
+
+reserve_tickets_quietly() { # reserve <n> of the first ticket type of the chosen event
+  request client GET "/ticketing/events/$EVENT_ID/availability"
+  [[ $STATUS == 200 ]] || die "availability: HTTP $STATUS"
+  TICKET_TYPE_ID=$(body '[.ticketTypes[] | select(.available >= '"$1"')][0].ticketTypeId // empty')
+  [[ -n $TICKET_TYPE_ID ]] || die 'no ticket type has enough tickets left'
+  forget_purchase
+  reserve "$1"
+}
+
+outage() { # outage <scenario>: these stop containers, so only on Group 4's stack
+  if [[ $DEMO_TARGET != local ]]; then
+    demo_skip 'this stops containers, so it only runs on the local stack: DEMO_TARGET=local ./live.sh'
+    return
+  fi
+  "$DEMO_DIR/scenarios/$1.sh"
 }
 
 status_line() {
@@ -333,20 +452,28 @@ status_line() {
 menu() {
   cat << 'EOF'
 
-   1  Who am I, and calls without a token
-   2  Choose an event on sale
-   3  Create an event, book and pay its venue, open sales
-   4  What is left of the event
-   5  Reserve tickets
-   6  Pay, and wait for the tickets and the invoice
-   7  Show a ticket and its invoice
-   8  Return a ticket
-   9  Promoter: sales of the event
-  10  Promoter: venue charges
-   s  Run a whole scenario, step by step
-   t  Sign in again
-   q  Quit
-   Enter shows this menu again
+  The normal flow
+   1  The whole purchase, step by step
+   2  Choose the event
+   3  Reserve tickets
+   4  Pay: tickets and invoice
+   5  Show a ticket and its invoice
+   6  Return a ticket: refund and credit note
+   7  The promoter's sales and venue charges
+
+  When things go wrong
+   a  The card is declined
+   b  The client clicks Pay twice
+   c  Two clients want the last ticket
+   d  The client pays a reservation they cancelled
+   e  No token, a tampered token, someone else's data
+   f  The event is cancelled after tickets are sold
+   g  The broker goes down                (local stack)
+   h  Events goes down: circuit breaker   (local stack)
+   i  A database goes down: health checks (local stack)
+   j  Follow one request through both     (local stack)
+
+   t  Sign in again    q  Quit    Enter  this menu
 EOF
 }
 
@@ -361,19 +488,25 @@ run sign_in_all
 menu
 while :; do
   status_line
-  read -r -p '  1-10, s, t, q > ' choice < /dev/tty || break
+  read -r -p '  1-7, a-j, t, q > ' choice < /dev/tty || break
   case $choice in
-    1) run who_am_i ;;
+    1) run purchase ;;
     2) run choose_event ;;
-    3) run new_event ;;
-    4) run availability ;;
-    5) run reserve_tickets ;;
-    6) run pay_reservation ;;
-    7) run show_ticket ;;
-    8) run return_ticket ;;
-    9) run sales ;;
-    10) run venue_charges ;;
-    s | S) run scenario ;;
+    3) run reserve_tickets ;;
+    4) run pay_reservation ;;
+    5) run show_ticket ;;
+    6) run return_ticket ;;
+    7) run promoter_view ;;
+    a | A) run declined_card ;;
+    b | B) run paid_twice ;;
+    c | C) run -n last_ticket ;;
+    d | D) run cancelled_reservation ;;
+    e | E) run no_access ;;
+    f | F) run -n event_cancelled ;;
+    g | G) run outage broker-down ;;
+    h | H) run outage events-down ;;
+    i | I) run outage database-down ;;
+    j | J) run outage trace ;;
     t | T)
       forget_accounts
       accounts

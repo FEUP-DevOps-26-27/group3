@@ -6,19 +6,33 @@
 ./live.sh
 ```
 
-A menu of steps on the deployed system: sign in, choose an event on sale, reserve, pay with a card that works or is declined, show the ticket with its venue and the invoice, return it, and the promoter's sales and venue charges. Option 3 creates a new event from the start, books and pays its venue and opens the sales. Option `s` runs any of the [scenarios](#scenarios-with-every-group).
+The demo of Ticketing and Billing, on the deployed system. Other groups' services are only used where ours need them, without showing them.
 
-Every step waits for Enter before the next one, so you can talk; `q` or Ctrl-C at a step goes back to the menu. A step that fails says why and also returns to the menu.
+| Menu | What it shows |
+|---|---|
+| `1` | The whole purchase: availability, reservation, payment, tickets and invoice through the broker, the ticket, a return with its refund and credit note, the promoter's sales and venue charges |
+| `2` to `7` | The same steps one at a time, on the event you choose |
+| `a` | A declined card: 402, the reservation stays held, another card works |
+| `b` | Pay clicked twice: the same Idempotency-Key gives the same payment; a new payment for a paid reservation gets 409 |
+| `c` | Two clients want the last ticket: one 201, one 409, nothing oversold |
+| `d` | Paying a reservation that was cancelled: 409 |
+| `e` | No token or a tampered token: 401; someone else's reservation: 403 (needs a second account) |
+| `f` | The event is cancelled after tickets are sold: Ticketing cancels them and Billing refunds them |
+| `g` to `j` | The broker, Events or a database goes down, and one request traced through both services. These stop containers, so they only run with `DEMO_TARGET=local` |
+
+Every step waits for Enter before the next one, so you can talk; `q` or Ctrl-C at a step goes back to the menu. A step that fails says why and also returns to the menu. `c` and `f` prepare an event of their own; the others use the chosen event.
 
 One account with the client, promoter and venue-manager roles is enough. The script asks for its token, with the input hidden, or for its email and password if you press Enter. You can also set them before:
 
 ```bash
-export DEMO_TOKEN=...              # or DEMO_EMAIL and DEMO_PASSWORD
+export DEMO_TOKEN=...                   # or DEMO_EMAIL and DEMO_PASSWORD
 export DEMO_EVENT='Demo concert 14581'  # chosen at the start; a title or an id
+export OTHER_TOKEN=...                  # optional, a second account for the 403
 ./live.sh
 ```
 
-Choose an event published after the Places fix of 15 December, such as "Demo concert 14581". Older events show no venue on their tickets. `DEMO_TARGET=local ./live.sh` runs it on Group 4's stack instead, where the outage and trace scenarios also work.
+Choose an event published after the Places fix of 15 December, such as "Demo concert 14581". Older events show no venue on their tickets.
+
 ## Before presenting
 
 - (Optional) `nix develop`. It prints the demo commands and attempts to forward Grafana and Prometheus over SSH.
