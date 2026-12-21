@@ -27,7 +27,7 @@ const QUIET_PATHS = ['/health/live', '/health/ready', '/metrics'];
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const isDev = config.get<string>('NODE_ENV') === 'development';
-        const shipLevel = config.get<string>('LOG_SHIP_LEVEL', 'info');
+        const shipLevel = config.get<string>('LOG_SHIP_LEVEL', 'warn');
         const streams = pino.multistream([
           { level: 'trace', stream: isDev ? prettyStream() : process.stdout },
           ...(shipLevel === 'silent'
@@ -41,6 +41,14 @@ const QUIET_PATHS = ['/health/live', '/health/ready', '/metrics'];
               base: { service: config.get<string>('SERVICE_NAME') },
               genReqId: resolveCorrelationId,
               customProps: (req) => ({ correlationId: req.id }),
+              // Failed requests are warnings and errors, so they reach
+              // Group 4's system.logs, which takes only those levels.
+              customLogLevel: (_req, res, err) =>
+                err || res.statusCode >= 500
+                  ? 'error'
+                  : res.statusCode >= 400
+                    ? 'warn'
+                    : 'info',
               redact: ['req.headers.authorization', 'req.headers.cookie'],
               autoLogging: {
                 ignore: (req) => QUIET_PATHS.includes(req.url ?? ''),
