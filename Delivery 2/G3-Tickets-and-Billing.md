@@ -187,7 +187,7 @@ Ticketing and Billing each own a PostgreSQL database ([`ticketing/prisma/schema.
 | Buy tickets | Ticketing, Billing | **Choreographed saga** (Delivery 1, section 4.4): Ticketing holds the tickets → `ReservationCreated`; Billing authorises the amount → `PaymentAuthorised`; Ticketing issues the tickets if the hold is still valid → `TicketsIssued`, and Billing captures and issues the invoice; otherwise Ticketing sends `IssueRefused` and Billing releases the authorisation (compensation). |
 | Return a ticket | Ticketing, Billing | Ticketing marks the ticket returned → `TicketsCancelled` (reason `RETURNED`); Billing refunds the price and issues a credit note → `RefundCompleted`. |
 | Event cancelled by the promoter | Events (G2), Ticketing, Billing | `EventCancelled` → Ticketing cancels held reservations and valid tickets → `TicketsCancelled` (reason `EVENT_CANCELLED`) → Billing refunds. |
-| Venue booking | Places (G5), Billing, Events (G2) | `BookingConfirmed` → charge created; the promoter pays → `VenueChargePaid`, read by G2. |
+| Venue booking | Places (G5), Billing, Events (G2) | `BookingConfirmed` → charge created; the promoter pays → `VenueChargePaid`, published for G2 (G2 does not wait for it yet, section 6). |
 
 Two mechanisms make these steps safe:
 
@@ -219,6 +219,7 @@ The rule we followed: **a user waiting for an answer gets a synchronous call; an
 | G2 → Ticketing (event changes) | Async | Keeps the local copy current without coupling the sale to G2's availability. |
 | G5 → Billing (bookings) | Async | A booking creates a charge in another service. |
 | Billing → G2 (`VenueChargePaid`) | Async | Same reason, in the other direction. |
+| Ticketing → G1 (`TicketsIssued`, `TicketsCancelled`) | Async | Reviews keeps its own list of who attended an event; it must not depend on Ticketing being up when a review is written. |
 | Ticketing, Billing → `system.logs` | Async | Log shipping must never slow down or fail a request. |
 
 Ticketing and Billing never call each other over HTTP.
@@ -245,14 +246,15 @@ Group 4 runs one RabbitMQ broker for all groups (Amazon MQ in production; a copy
 | `ticketing.events` | `TicketsIssued` | Ticketing | `g3.billing.TicketsIssued` | Capture and invoice (saga) |
 | `ticketing.events` | `IssueRefused` | Ticketing | `g3.billing.IssueRefused` | Release the authorisation (compensation) |
 | `ticketing.events` | `TicketsCancelled` | Ticketing | `g3.billing.TicketsCancelled` | Refund and credit note |
+| `ticketing.events` | `TicketsIssued`, `TicketsCancelled` | Ticketing | `g1.tickets` (Group 1) | Reviews' list of attendees ([`config.py`](https://github.com/FEUP-DevOps-26-27/Group-1/blob/main/src/review_service/config.py)) |
 | `billing.events` | `PaymentAuthorised` | Billing | `g3.ticketing.PaymentAuthorised` | Issue the tickets (saga) |
 | `billing.events` | `PaymentCaptured`, `AuthorisationReleased`, `RefundCompleted`, `VenueChargeCreated` | Billing | none in Group 3 | Published for other groups and for audit |
-| `billing.events` | `VenueChargePaid` | Billing | Group 2 | The promoter has paid for the venue |
+| `billing.events` | `VenueChargePaid` | Billing | none yet | Meant for Group 2, which agreed with us on 9 December not to wait for it in this delivery (section 6) |
 | `events` | `EventPublished`, `EventPostponed`, `EventPlaceChanged`, `EventUpdated`, `EventCancelled`, `EventCompleted` | Events (G2) | `g3.ticketing.<type>` | Event copy (section 1.3) |
 | `places` | `BookingConfirmed`, `BookingCancelled` | Places (G5) | `g3.billing.<type>` | Venue charges |
-| `system.logs` | `g3.<service>.<level>` | Ticketing, Billing | Group 4 | Log aggregation (section 4.2) |
+| `system.logs` | `g3.<service>.<level>` (`warn`, `error`) | Ticketing, Billing | `g4.users.system-logs` (Group 4) | Log aggregation (section 4.2) |
 
-> **TODO (group):** confirm with Group 2 that they call the sales endpoint through the Gateway with the promoter's token, and whether any other group consumes `PaymentCaptured` or `RefundCompleted`.
+Group 2 calls the sales endpoint through the Gateway with the promoter's token ([`tickets-client.ts`](https://github.com/FEUP-DevOps-26-27/Group-2/blob/main/services/event-service/src/adapters/clients/tickets-client.ts)). No other group consumes `PaymentCaptured` or `RefundCompleted` at the moment.
 
 **One queue per type, not one queue per service.** A single queue per service bound to all keys would also work. We chose one per type so that a poison message of one type (dead-lettered after 3 attempts) never delays the others, and the management UI shows the backlog of each message type separately.
 
@@ -450,7 +452,12 @@ Implemented as in section 1.4, Table 6: [`messaging.module.ts`](https://github.c
 - Changes reach `main` through **pull requests**, each linked to an issue (`Closes #N`): https://github.com/FEUP-DevOps-26-27/group3/pulls?q=is%3Amerged
 - Commit messages follow Conventional Commits (`feat(ticketing): ...`, `fix: ...`).
 
-> **TODO (Eduardo, before submitting):** final figures: number of issues and pull requests, share of commits on `main` that came through pull requests (above 80%), and commits per member. **Every member must have commits on `main`** (Pedro's demo scripts came in with #87).
+Figures on 21 December 2026:
+
+- **52 issues**, every one with an assignee (1 still open).
+- **49 merged pull requests**: 28 into `main`, the others into feature branches that then reached `main` through their own pull request.
+- Of the 32 changes on `main`'s first-parent history, **28 came through a pull request (88%)**. The 4 direct commits are the initial commit, the import of the Delivery 1 report, a README edit and one Jest configuration fix.
+- **Every member has commits on `main`** (non-merge commits): Eduardo Pio 37, Eduardo Miranda 23, António 10, Diogo 4, Pedro 1 (the demo scripts, #87).
 
 **Demo (step g).** Show the issue list with assignees and the merged pull requests.
 
@@ -536,14 +543,13 @@ The two patterns protect against **different dependencies failing in different w
 
 - Logs are **structured JSON** (pino), one line per event, with `service`, `level`, `msg` and the context fields ([`logging.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/logging.module.ts)).
 - Each request has a **correlation id**: the `X-Correlation-Id` header if the caller sent one, otherwise a new UUID. It is returned in the response, written on every log line of the request ([`correlation-id.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/correlation-id.ts), [`request-correlation-id.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/request-correlation-id.ts)), **stored in the outbox row** and sent as a header on every message, so the consumer logs the same id and passes it on to the messages it publishes.
-- **Aggregation.** Every log line from `info` up is also published to Group 4's `system.logs` exchange with routing key `g3.<service>.<level>` ([`log-shipping.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/log-shipping.ts), [`messaging.service.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/messaging.service.ts)), where the logs of all groups meet (the "Log" box of the teachers' system diagram). Locally, `docker compose logs` gathers both services.
+- **Aggregation.** Every warning and error is also published to Group 4's `system.logs` exchange, with routing key `g3.<service>.<level>` and the `LogRecord` message agreed with Group 4 (`group`, `service`, `level`, `correlationId`, and the request's method, path, status and duration) ([`log-shipping.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/log-shipping.ts), [`messaging.service.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/messaging.service.ts)). Group 4's Users service reads the logs of every group from that exchange and keeps them for 7 days; an admin finds every record of one request with `GET /admin/audit?category=log&q=<correlation id>`, or on the *System logs* tab of Group 4's admin page ([Group 4's broker README](https://github.com/FEUP-DevOps-26-27/group4/blob/main/dcn_architecture/local-broker/README.md#log-records-systemlogs)). We send only warnings and errors, not one record per request, because that is Group 4's rule: the shared queue has a size limit. Locally, `docker compose logs` gathers both services.
 
 **Demo (step f).** `scenarios/run.sh trace`, on Group 4's integrated compose:
 
 1. a purchase with `X-Correlation-Id: demo-<uuid>`: the logs of the Gateway, Ticketing and Billing, filtered by that id, show every step, and both outboxes show the messages sent because of it (`PaymentAuthorised` from Billing, `TicketsIssued` from Ticketing);
-2. a request that fails: with Group 2's Events stopped, a reservation for an unknown event answers `422` to the client, and the same id in the logs shows `Upstream call failed` towards Events. The operator learns that Group 2 caused it, which the client's answer alone does not say.
-
-> **TODO (group):** check with Group 4 that our lines arrive in `system.logs` and whether they have a viewer we can use in the demo.
+2. a request that fails: with Group 2's Events stopped, a reservation for an unknown event answers `422` to the client, and the same id in the logs shows `Upstream call failed` towards Events. The operator learns that Group 2 caused it, which the client's answer alone does not say;
+3. on the deployed system, the same question answered in one place: Group 4's *System logs* page, searched by the correlation id of the failed request, shows the warning from Ticketing next to the records of the other services it touched.
 
 **Also available: health checks.** `/health/live` and `/health/ready` with the database and the broker ([`health.controller.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/health/health.controller.ts)), used by compose to start services in order and by the CD to wait until a new version is healthy. `scenarios/run.sh database-down` stops Billing's database: Billing's readiness answers `503` while Ticketing stays `200`, and Billing recovers without a restart once the database is back.
 
@@ -586,9 +592,9 @@ The script checks every answer and stops at the first one it did not expect.
 The integrated system starts from two shared configurations:
 
 - **The shared deployment** on AWS: every group's services behind Group 4's Gateway and broker, where the end-to-end scenario runs. The teachers confirmed (e-mail of 15 December) that this environment satisfies this item.
-- **Group 4's integrated compose**, `compose.integration.yaml` in Group 4's repository: one `docker compose up` starts the Gateway, Users and broker of Group 4 and the services of Groups 1, 2, 3 and 5, built from each group's repository. Our part is described in Group 4's `integration/g3.yaml`, which builds our services from a fixed commit. The failure scenarios (sections 3 and 4.2) run there, so stopping a container affects no other group.
+- **Group 4's integrated compose**, `compose.integration.yaml` in Group 4's repository: one `docker compose up` starts the Gateway, Users and broker of Group 4 and the services of Groups 1, 2, 3 and 5, built from each group's repository. Our part is described in Group 4's [`integration/g3.yaml`](https://github.com/FEUP-DevOps-26-27/group4/blob/main/integration/g3.yaml), which builds our services from a fixed commit of this repository ([`compose.integration.yaml`](https://github.com/FEUP-DevOps-26-27/group4/blob/main/compose.integration.yaml)). The failure scenarios (sections 3 and 4.2) run there, so stopping a container affects no other group.
 
-> **TODO (group):** link Group 4's repository and the commit of ours that `integration/g3.yaml` uses, and ask Group 4 to move it to the latest `main` before the demo.
+> **TODO (group):** `integration/g3.yaml` pins commit `f6205ef` (14 December), 13 commits behind `main`. Ask Group 4 to move it to the latest `main` before the demo, then put the new commit here.
 
 ---
 
@@ -597,6 +603,10 @@ The integrated system starts from two shared configurations:
 - **Payment provider is fake.** Behind an interface, but no real money flows.
 - **G5 failure leaves the venue empty.** If Places is down when an event is published, the venue's address is filled only when the event changes again.
 - **Tokens cannot be revoked by us.** We rely on short expiry from Group 4.
+- **Venue payment does not gate publishing.** Group 2 publishes an event without waiting for `VenueChargePaid`; both groups agreed on this for the delivery (9 December).
+- **A capture that keeps failing is not retried later.** If the payment provider refuses the capture after `TicketsIssued`, the message is retried 3 times and then dead-lettered: the tickets stay valid and the payment stays authorised until someone looks at the dead-letter queue.
+- **A completed event leaves open holds.** `EventCompleted` expires the valid tickets but leaves held reservations to their normal 10-minute expiry.
+- **Group 2 messages out of order.** If `EventCancelled` or `EventPostponed` arrives before `EventPublished` for the same event, it is logged and dropped, because there is no copy to change yet.
 - **End-to-end tests replace the RabbitMQ and Prometheus libraries with test doubles** (CI still starts RabbitMQ); the broker is exercised in the demo and in production, not in the end-to-end tests.
 
 ---
