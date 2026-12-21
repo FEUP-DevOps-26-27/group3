@@ -1,0 +1,47 @@
+flowchart LR
+  user([Attendee / promoter])
+
+  subgraph G4[Group 4]
+    gw[API Gateway]
+    users[Users service]
+    mq{{RabbitMQ broker<br/>Amazon MQ}}
+  end
+
+  subgraph G3[Group 3: Tickets and Billing]
+    tk[Ticketing<br/>:8081 public, :8091 internal]
+    bl[Billing<br/>:8082]
+    tkdb[(ticketing<br/>PostgreSQL)]
+    bldb[(billing<br/>PostgreSQL)]
+  end
+
+  g1[Group 1<br/>Reviews]
+  g2[Group 2<br/>Events]
+  g5[Group 5<br/>Places]
+
+  user -->|"sync: POST /users/login"| gw
+  gw -->|"sync: POST /users/login"| users
+  user -->|"sync: HTTPS + Bearer JWT"| gw
+  gw -->|"sync: /reservations/*, /tickets/*, /ticketing/*"| tk
+  gw -->|"sync: /payments/*, /invoices/*, /venue-charges/*"| bl
+  tk -->|"sync: GET /.well-known/jwks.json"| gw
+  bl -->|"sync: GET /.well-known/jwks.json"| gw
+
+  tk -->|"sync: GET /events/{eventId}"| g2
+  tk -->|"sync: GET /venues/{placeId}"| g5
+  g2 -->|"sync: GET /ticketing/events/{eventId}/sales (promoter's JWT)"| gw
+  g1 -->|"sync: GET /tickets/me?eventId={eventId} (reviewer's JWT)"| gw
+
+  tk --- tkdb
+  bl --- bldb
+
+  tk -->|"async: ticketing.events / ReservationCreated, ReservationExpired, ReservationCancelled, TicketsIssued, IssueRefused, TicketsCancelled"| mq
+  bl -->|"async: billing.events / PaymentAuthorised, PaymentCaptured, AuthorisationReleased, RefundCompleted, VenueChargeCreated, VenueChargePaid"| mq
+  g2 -->|"async: events / EventPublished, EventPostponed, EventPlaceChanged, EventUpdated, EventCancelled, EventCompleted"| mq
+  g5 -->|"async: places / BookingConfirmed, BookingCancelled"| mq
+
+  mq -->|"async: events / Event* ; billing.events / PaymentAuthorised (queues g3.ticketing.*)"| tk
+  mq -->|"async: ticketing.events / Reservation*, TicketsIssued, IssueRefused, TicketsCancelled ; places / Booking* (queues g3.billing.*)"| bl
+  mq -->|"async: ticketing.events / TicketsIssued, TicketsCancelled (queue g1.tickets)"| g1
+  tk -.->|"async: system.logs / g3.ticketing.warn, g3.ticketing.error"| mq
+  bl -.->|"async: system.logs / g3.billing.warn, g3.billing.error"| mq
+  mq -.->|"async: system.logs / g3.* (queue g4.users.system-logs)"| users
