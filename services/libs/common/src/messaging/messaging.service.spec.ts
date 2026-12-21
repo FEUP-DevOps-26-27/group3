@@ -37,16 +37,30 @@ describe('MessagingService', () => {
     );
   });
 
-  it('sends log lines to system.logs by service and level', () => {
-    service.publishLog({ level: 50, time: 0, msg: 'boom' });
+  it('sends log lines to system.logs as Group 4 LogRecords', () => {
+    service.publishLog({
+      level: 50,
+      time: 1000,
+      msg: 'boom',
+      correlationId: 'c-1',
+    });
     expect(amqp.publish).toHaveBeenCalledWith(
       'system.logs',
       'g3.billing.error',
       expect.objectContaining({
-        type: 'LogEntry',
-        data: expect.objectContaining({ msg: 'boom' }),
+        messageId: expect.any(String),
+        type: 'LogRecord',
+        occurredAt: '1970-01-01T00:00:01.000Z',
+        schemaVersion: 1,
+        payload: {
+          group: 'g3',
+          service: 'billing',
+          level: 'error',
+          message: 'boom',
+          correlationId: 'c-1',
+        },
       }),
-      expect.anything(),
+      expect.objectContaining({ type: 'LogRecord' }),
     );
   });
 
