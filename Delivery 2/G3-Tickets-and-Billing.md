@@ -212,7 +212,7 @@ The rule we followed: **a user waiting for an answer gets a synchronous call; an
 |---|---|---|
 | Client → Ticketing / Billing via the Gateway | Sync (REST) | The user waits for the answer (a hold, a payment, a list). |
 | Ticketing / Billing → Gateway JWKS | Sync | Keys are needed to verify a token; they are cached, so the call is rare. |
-| Ticketing → G2 `GET /events/{id}` | Sync | Only when the local copy is missing and the user is waiting; guarded by retry and a circuit breaker (section 3.1). |
+| Ticketing → G2 `GET /events/{id}` | Sync | Only when the local copy is missing and the user is waiting; guarded by retry and a circuit breaker (section 3.2). |
 | Ticketing → G5 `GET /venues/{id}` | Sync | Places publishes no venue messages; once per event. |
 | G2 → Ticketing `GET .../sales` | Sync | G2 must know the current sales **before** it lowers `maxTickets` or moves an event; an event would arrive too late to stop it. It calls through the Gateway with the promoter's token (section 1.5). |
 | Ticketing ↔ Billing (saga, returns) | Async | Each service changes its own data and the other reacts. Neither must fail because the other is down, and the outbox delivers once it is back. |
@@ -454,7 +454,7 @@ Implemented as in section 1.4, Table 6: [`messaging.module.ts`](https://github.c
 
 Figures on 21 December 2026:
 
-- **52 issues**, every one with an assignee (1 still open).
+- **52 issues**, every one with an assignee, all closed.
 - **49 merged pull requests**: 28 into `main`, the others into feature branches that then reached `main` through their own pull request.
 - Of the 32 changes on `main`'s first-parent history, **28 came through a pull request (88%)**. The 4 direct commits are the initial commit, the import of the Delivery 1 report, a README edit and one Jest configuration fix.
 - **Every member has commits on `main`** (non-merge commits): Eduardo Pio 37, Eduardo Miranda 23, António 10, Diogo 4, Pedro 1 (the demo scripts, #87).
@@ -594,7 +594,7 @@ The integrated system starts from two shared configurations:
 - **The shared deployment** on AWS: every group's services behind Group 4's Gateway and broker, where the end-to-end scenario runs. The teachers confirmed (e-mail of 15 December) that this environment satisfies this item.
 - **Group 4's integrated compose**, `compose.integration.yaml` in Group 4's repository: one `docker compose up` starts the Gateway, Users and broker of Group 4 and the services of Groups 1, 2, 3 and 5, built from each group's repository. Our part is described in Group 4's [`integration/g3.yaml`](https://github.com/FEUP-DevOps-26-27/group4/blob/main/integration/g3.yaml), which builds our services from a fixed commit of this repository ([`compose.integration.yaml`](https://github.com/FEUP-DevOps-26-27/group4/blob/main/compose.integration.yaml)). The failure scenarios (sections 3 and 4.2) run there, so stopping a container affects no other group.
 
-> **TODO (group):** `integration/g3.yaml` pins commit `f6205ef` (14 December), 13 commits behind `main`. Ask Group 4 to move it to the latest `main` before the demo, then put the new commit here.
+`integration/g3.yaml` builds our services from commit `f6205ef` (14 December); later changes on `main`, such as the `LogRecord` format for `system.logs`, run only in the deployed system.
 
 ---
 
