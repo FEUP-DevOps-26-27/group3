@@ -51,34 +51,34 @@ References
 
 Delivery 1 (`Delivery 1/G3-Tickets-and-Billing.md`) designed the subsystem: requirements, domain model, operations, the two services and the purchase saga. This report describes what we built from that design, why, and where to find it. Where the implementation differs from Delivery 1, the difference is stated and justified.
 
-Each section matches one item of the grading rubric and has the same three parts: **what we did and why**, **where it is** (a link to the repository) and **how we show it** in the demo. Table 0 maps the items to the sections.
+Each section matches one item of the grading rubric and says **what we did and why** and **where it is** (a link to the repository). Sections 2.3, 2.7, 3.1, 3.2 and 4.2 also say **how to verify it**, with a command or script that shows it working. Table 0 maps the items to the sections.
 
-*Table 0: Rubric items, sections and demo steps.*
+*Table 0: Rubric items and sections.*
 
-| Rubric item | Section | Demo step |
-|---|---|---|
-| Architecture diagram | 1.1 | Walk-through |
-| Services and their operations | 1.2 | Walk-through |
-| Data management | 1.3 | Walk-through |
-| Communication | 1.4 | Walk-through |
-| Security design | 1.5 | Walk-through |
-| Operations work | 2.1 | a |
-| OpenAPI specification | 2.2 | b |
-| Security implementation | 2.3 | c |
-| Secrets management | 2.4 | g |
-| Containers and deployment | 2.5 | Before the checks |
-| Asynchronous messaging | 2.6 | d |
-| Continuous integration | 2.7 | g |
-| Project management on GitHub | 2.8 | g |
-| First resilience pattern | 3.1 | e |
-| Second resilience pattern | 3.2 | e |
-| Application metrics and dashboards | 4.1 | f |
-| Second observability pattern | 4.2 | f |
-| End-to-end scenario | 5.1 | Scenario |
-| Shared infrastructure | 5.2 | Scenario |
-| Integrated deployment | 5.3 | Before the scenario |
+| Rubric item | Section |
+|---|---|
+| Architecture diagram | 1.1 |
+| Services and their operations | 1.2 |
+| Data management | 1.3 |
+| Communication | 1.4 |
+| Security design | 1.5 |
+| Operations work | 2.1 |
+| OpenAPI specification | 2.2 |
+| Security implementation | 2.3 |
+| Secrets management | 2.4 |
+| Containers and deployment | 2.5 |
+| Asynchronous messaging | 2.6 |
+| Continuous integration | 2.7 |
+| Project management on GitHub | 2.8 |
+| First resilience pattern | 3.1 |
+| Second resilience pattern | 3.2 |
+| Application metrics and dashboards | 4.1 |
+| Second observability pattern | 4.2 |
+| End-to-end scenario | 5.1 |
+| Shared infrastructure | 5.2 |
+| Integrated deployment | 5.3 |
 
-Links point to the `main` branch of the repository. Class material is cited by deck and topic, for example *DCN_lect5, Resiliency*.
+Links point to the `main` branch of the repository.
 
 ---
 
@@ -112,11 +112,7 @@ The same arrows, as tables, so that every label can be checked against the code:
 
 The asynchronous arrows are listed with their queues in Table 6 (section 1.4).
 
-**Demo.** Open this diagram, then show that every service on it is running: `demo-health` (liveness and readiness of both services, Prometheus targets) on the deployed system, which the teachers accepted as the shared environment, and `docker compose ps` on Group 4's integrated compose (section 5.3).
-
 ## 1.2 Services and their operations
-
-*Slides: DCN_lect3 (system operations, commands and queries; decompose by business capability and by subdomain).*
 
 ### Decomposition
 
@@ -129,7 +125,7 @@ The boundaries were also checked as subdomains: Ticketing is the core subdomain 
 
 ### Operations
 
-A **command** changes data; a **query** only reads it (DCN_lect3). Table 2 lists every operation we implemented. Section 2.1 relies on this list: everything here works through the API, and nothing that is not implemented is listed.
+A **command** changes data; a **query** only reads it. Table 2 lists every operation we implemented. Section 2.1 relies on this list: everything here works through the API, and nothing that is not implemented is listed.
 
 *Table 2: Operations by service. Paths are as seen through the Gateway.*
 
@@ -153,13 +149,9 @@ A **command** changes data; a **query** only reads it (DCN_lect3). Table 2 lists
 
 Each service also reacts to messages (Table 6). Those handlers are commands too, triggered by an event instead of a request: for example Billing turns `TicketsIssued` into a capture and an invoice, and Ticketing turns `PaymentAuthorised` into tickets.
 
-**Changes since Delivery 1.** Paths lost their `/ticketing` and `/billing` prefixes where Group 4's Gateway routes by the first path segment (Group 4's integration guide). The identity headers (`X-User-Id`, `X-User-Roles`) were replaced by a JWT the service verifies (section 1.5).
-
-**Demo.** Run one command (`POST /reservations`, handled by Ticketing) and one query (`GET /invoices/me`, handled by Billing): the `demo-purchase` script shows both, and each log line carries its `service` field.
+**Changes since Delivery 1.** Paths lost their `/ticketing` and `/billing` prefixes where Group 4's Gateway routes by the first path segment. The identity headers (`X-User-Id`, `X-User-Roles`) were replaced by a JWT the service verifies (section 1.5).
 
 ## 1.3 Data management
-
-*Slides: DCN_lect6 (database per service, data composition, materialised view by asynchronous events, saga).*
 
 ### A database per service
 
@@ -194,13 +186,9 @@ Two mechanisms make these steps safe:
 - **Transactional outbox.** Every message is written to `outbox_message` in the same database transaction as the change, and a relay publishes it afterwards ([`outbox.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/outbox/outbox.module.ts)). A change is never saved without its message, nor a message sent for a change that was rolled back.
 - **Idempotent handlers.** The outbox row id is the message id, and each handler checks state before acting, so a message delivered twice has no second effect. Handlers also accept messages out of order: if `ReservationExpired` reaches Billing before `ReservationCreated`, the copy stays ended.
 
-**Eventual consistency, visible to the client.** Billing learns about a reservation from `ReservationCreated`, usually within a second. A payment sent before that answers `422 unknown-reservation`, and the client retries; the demo scripts do so.
-
-**Demo.** In the end-to-end scenario (section 5.1, step 8), `GET /tickets/{ticketId}` shows the event's title and dates, copied from Group 2's `EventPublished`, and the venue's name and address, read from Group 5 by `GET /venues/{placeId}`; the Ticketing log shows the `EventPublished` delivery and the call to Places.
+**Eventual consistency, visible to the client.** Billing learns about a reservation from `ReservationCreated`, usually within a second. A payment sent before that answers `422 unknown-reservation`, and the client retries; the scripts in `demo/` do so.
 
 ## 1.4 Communication
-
-*Slides: DCN_lect4 (synchronous and asynchronous communication, message brokers); Aula 8 (topics, keys, consumer groups).*
 
 ### Synchronous or asynchronous
 
@@ -258,11 +246,7 @@ Group 2 calls the sales endpoint through the Gateway with the promoter's token (
 
 **One queue per type, not one queue per service.** A single queue per service bound to all keys would also work. We chose one per type so that a poison message of one type (dead-lettered after 3 attempts) never delays the others, and the management UI shows the backlog of each message type separately.
 
-**Demo.** `scenarios/run.sh trace` shows both: the synchronous calls through the Gateway in its log and ours, and the messages each service sent (`PaymentAuthorised` from Billing, `TicketsIssued` from Ticketing) with the same correlation id (section 4.2).
-
 ## 1.5 Security design
-
-*Slides: DCN_lect5 (Security: API Gateway, access tokens, JWT, OAuth 2.0).*
 
 ### How users authenticate
 
@@ -287,15 +271,9 @@ The full mapping is in Table 2.
 
 ### Alternative considered
 
-Delivery 1 designed the opposite: the Gateway verifies the token and forwards the identity as `X-User-Id` and `X-User-Roles` headers, which the services trust. It is simpler (no keys in the services), but **anyone who can reach a service directly can send those headers** and become any user. Group 4 also chose not to forward them (integration guide, 12 December). We therefore verify the JWT ourselves and ignore any `X-User-*` header.
+Delivery 1 designed the opposite: the Gateway verifies the token and forwards the identity as `X-User-Id` and `X-User-Roles` headers, which the services trust. It is simpler (no keys in the services), but **anyone who can reach a service directly can send those headers** and become any user. Group 4 also chose not to forward them. We therefore verify the JWT ourselves and ignore any `X-User-*` header.
 
-**Calls from Group 2.** Group 2 reads an event's sales only while a promoter is changing that event, so the call always happens on behalf of that promoter. In production Group 2 **forwards the promoter's own JWT** through the Gateway, and the normal rule applies: the promoter must own the event. We considered three alternatives:
-
-- a **service token** for Group 2: it needs Group 4 to issue tokens to services, and one more secret for Group 2 to keep;
-- **publishing the internal port** and restricting it to Group 2's IP address in the server's firewall: it depends on Group 2 having a fixed address, and one mistake in the firewall would let anyone send `X-Service-Name` from the internet;
-- **forwarding the promoter's token** (chosen): no new port, no new secret, and the call can never read the sales of an event the promoter does not own.
-
-The **internal listener** stays for deployments where Group 2's service runs on the same private Docker network as ours (the integrated compose file, section 5.3): only on that port, which is never published, is `X-Service-Name` accepted, and only for the routes that list that service ([`internal-listener.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/internal-listener.ts)). On the public port the header is ignored.
+**Calls from Group 2.** Group 2 reads an event's sales only while its promoter is changing that event, so it **forwards the promoter's own JWT** through the Gateway and the normal ownership rule applies. We preferred this to a service token, which would be one more secret to manage. In the integrated compose file (section 5.3), Group 2 can instead use an internal port that is never published, the only place where `X-Service-Name` is accepted, and only for the routes that list that service ([`internal-listener.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/internal-listener.ts)).
 
 ### What can go wrong, and what we did
 
@@ -315,8 +293,6 @@ The **internal listener** stays for deployments where Group 2's service runs on 
 
 Group 4 also has a `venue-manager` role, used by Group 5 to create venues; none of our routes needs it.
 
-**Demo.** `scenarios/run.sh access` signs in a `client` and a `promoter` through `POST /users/login` and prints the `sub`, `roles` and `iss` claims of each token, decoded locally.
-
 ---
 
 # 2. Implementation
@@ -332,7 +308,7 @@ Every operation in Table 2 is implemented. Code per operation:
 
 Payments use a fake provider ([`payment-provider.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/billing/src/provider/payment-provider.ts)) behind an interface: every card token is approved except those starting with `tok_decline`. A real provider would replace one class.
 
-**Demo (step a).** The teachers pick 3 operations from Table 2; we run them through the Gateway. `scenarios/run.sh seed` leaves an event on sale with two tickets sold, so every query has data. The scripts also cover the rules behind the operations:
+The rules behind the operations are each exercised by a script in [`demo/scenarios/`](https://github.com/FEUP-DevOps-26-27/group3/tree/main/demo/scenarios):
 
 - `payment-problems`: a declined card answers `402` and the reservation stays held; the same request sent twice with the same `Idempotency-Key` returns the same payment; a second payment for a paid reservation, or a payment for a cancelled one, answers `409`.
 - `last-ticket`: two reservations at the same moment for the last ticket give one `201` and one `409`, and nothing is oversold; asking for more tickets than are left answers `409`.
@@ -340,19 +316,15 @@ Payments use a fake provider ([`payment-provider.ts`](https://github.com/FEUP-De
 
 ## 2.2 OpenAPI specification
 
-*Slides: DCN_lect3b_OpenAPI.*
-
 Each service has an OpenAPI 3 file, generated from the code so that it cannot drift from it: [`apps/ticketing/openapi.json`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/ticketing/openapi.json) and [`apps/billing/openapi.json`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/billing/openapi.json) (`npm run openapi:export`, [`export-openapi.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/scripts/export-openapi.ts)). CI regenerates them and **fails if the committed files differ** ([`ci.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/.github/workflows/ci.yml), step "OpenAPI specs are up to date"). Every error response is an RFC 9457 problem details body, documented with its status ([`problem-details.filter.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/errors/problem-details.filter.ts)).
 
 Each file lists its `servers`: the service's own URL, Group 4's Gateway and `localhost`. `/health/ready` documents both answers, `200` and `503` with the state of each check.
-
-**Demo (step b).** Validate the files (`npx @redocly/cli lint` or any validator), then call the 2 endpoints picked by the teachers and compare path, status and body with the file.
 
 ## 2.3 Security implementation
 
 Implements section 1.5: [`access.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/access.ts) (guard, 401/403), [`jwks-token-verifier.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/jwks-token-verifier.ts) (token check), ownership checks in each service, unit tests in [`access.spec.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/access.spec.ts) and [`jwks-token-verifier.spec.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/auth/jwks-token-verifier.spec.ts).
 
-**Demo (step c).** `scenarios/run.sh access`, through the Gateway:
+**How to verify.** `scenarios/run.sh access`, through the Gateway:
 
 1. no token: `GET /tickets/me` and `GET /invoices/me` → **401**;
 2. a `client`, who lacks the `promoter` role: `PUT .../ticket-types`, `GET .../sales` and `GET /venue-charges` → **403**;
@@ -361,18 +333,12 @@ Implements section 1.5: [`access.ts`](https://github.com/FEUP-DevOps-26-27/group
 
 ## 2.4 Secrets management
 
-*Slides: Aula 5 (secrets).*
-
 - **No secret in the repository or its history.** Passwords are read from environment variables. Locally, `npm run env:init` ([`env-init.mts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/scripts/env-init.mts)) creates `services/.env` with random passwords from [`services/.env.example`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/.env.example), which lists every variable compose needs. `.env` is in [`.gitignore`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/.gitignore). The compose file has no default passwords: a missing variable stops it with "run npm run env:init". Each app also has its own `.env.example` for running outside Docker, and production uses [`prod.env.example`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/prod.env.example) (filled on the server only).
 - **CI** generates throwaway passwords in the job itself ([`ci.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/.github/workflows/ci.yml)); deployment credentials are GitHub Actions secrets.
 - **Group 4's broker credentials** exist only in the server's `.env`.
 - **Scanner.** gitleaks scans the full history on every push and pull request ([`secret-scan.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/.github/workflows/secret-scan.yml)). It reported 3 findings in old commits, none of them a secret; each is ignored by its exact fingerprint (commit, file, rule, line) in [`.gitleaksignore`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/.gitleaksignore), with the reason next to it: a RabbitMQ `guest` password hash used only locally and since removed, an example token in a generated README badge, and an example `Idempotency-Key` UUID in the Delivery 1 report. Ignoring by fingerprint, not by file or commit, means a new secret in the same file is still reported.
 
-**Demo (step g).** `gitleaks git -v` over the full history in a fresh clone: no leaks found. Show `.gitignore`, `.env.example` and `.gitleaksignore`.
-
 ## 2.5 Containers and deployment
-
-*Slides: Aula 6 (Dockerfiles, images, Compose, volumes).*
 
 - **One Dockerfile per service** ([`ticketing/Dockerfile`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/ticketing/Dockerfile), [`billing/Dockerfile`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/apps/billing/Dockerfile)): builds the service inside the image, drops development dependencies, runs as the unprivileged `node` user, and applies pending migrations as the schema owner before starting the service as its least-privilege user.
 - **One documented command** ([README](https://github.com/FEUP-DevOps-26-27/group3/blob/main/README.md), "Quick start"): from a fresh clone,
@@ -386,11 +352,7 @@ Implements section 1.5: [`access.ts`](https://github.com/FEUP-DevOps-26-27/group
   `env:init` is the "fill in the `.env`" step. Compose ([`docker-compose.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/docker-compose.yml)) starts both services, both databases, a local copy of Group 4's RabbitMQ, Prometheus and Grafana, in order, with health checks. A service started without its `.env` stops with the list of missing variables; it never falls back to example values.
 - **Persistent data in named volumes**: `ticketing-db-data`, `billing-db-data`, `rabbitmq-data`, `prometheus-data`, `grafana-data`.
 
-**Demo.** Fresh clone → the commands above → `docker compose ps` all healthy. Create a ticket type and a paid invoice, `docker compose down` (never `-v`), `docker compose up -d`, and show they are still there. (Not a reservation: holds expire after 10 minutes.)
-
 ### Production deployment
-
-*Slides: Aula 6 (Compose); Lecture 10 (deployment).*
 
 The same compose file runs in production on one **AWS EC2 instance**, with the overrides in [`docker-compose.prod.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/docker-compose.prod.yml):
 
@@ -417,15 +379,11 @@ For two services with little traffic, the extra cost and work of Kubernetes buy 
 
 ## 2.6 Asynchronous messaging
 
-*Slides: Aula 8 (topics, keys, consumer groups).*
-
 Implemented as in section 1.4, Table 6: [`messaging.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/messaging.module.ts) (exchanges, dead-letter queues), [`on-message.decorator.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/on-message.decorator.ts) (queues, bindings, retries), [`outbox.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/outbox/outbox.module.ts) (publishing). In production the services connect to Group 4's broker over `amqps`; `/health/ready` reports the broker.
 
-**Demo (step d).** `POST /reservations` (Ticketing) → message `ReservationCreated` on `ticketing.events` → Billing consumes it from `g3.billing.ReservationCreated`, and `POST /payments` for that reservation is accepted, which proves Billing's copy exists. The purchase then crosses the broker twice more (`PaymentAuthorised`, `TicketsIssued`), visible in the logs with one correlation id (`scenarios/run.sh trace`). A second example: in `scenarios/run.sh event-cancelled`, Group 2's `EventCancelled` makes Ticketing cancel the tickets, and Ticketing's `TicketsCancelled` makes Billing refund them.
+A purchase crosses the broker three times (`ReservationCreated`, `PaymentAuthorised`, `TicketsIssued`), all with the same correlation id (section 4.2). A cancellation by Group 2 crosses it twice: `EventCancelled` makes Ticketing cancel the tickets, and `TicketsCancelled` makes Billing refund them.
 
 ## 2.7 Continuous integration and delivery
-
-*Slides: Lecture 9 (CI with GitHub Actions).*
 
 [`ci.yml`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/.github/workflows/ci.yml) runs on **every push to any branch and every pull request**:
 
@@ -444,7 +402,7 @@ Implemented as in section 1.4, Table 6: [`messaging.module.ts`](https://github.c
 - The same pull request after the fix, green: https://github.com/FEUP-DevOps-26-27/group3/actions/runs/49369628137.
 - Latest runs on `main`: https://github.com/FEUP-DevOps-26-27/group3/actions?query=branch%3Amain
 
-**Demo (step g).** Open the latest run on `main` (green) and run 49369210958 (red on the test step).
+**How to verify.** The latest run on `main` is green, and run 49369210958 is red on the test step.
 
 ## 2.8 Project management on GitHub
 
@@ -457,19 +415,15 @@ Figures on 21 December 2026:
 - **52 issues**, every one with an assignee, all closed.
 - **49 merged pull requests**: 28 into `main`, the others into feature branches that then reached `main` through their own pull request.
 - Of the 32 changes on `main`'s first-parent history, **28 came through a pull request (88%)**. The 4 direct commits are the initial commit, the import of the Delivery 1 report, a README edit and one Jest configuration fix.
-- **Every member has commits on `main`** (non-merge commits): Eduardo Pio 37, Eduardo Miranda 23, António 10, Diogo 4, Pedro 1 (the demo scripts, #87).
-
-**Demo (step g).** Show the issue list with assignees and the merged pull requests.
+- **Every member has commits on `main`** (non-merge commits): Eduardo Pio 37, Eduardo Miranda 23, António 10, Diogo 4, Pedro 1.
 
 ---
 
 # 3. Resilience patterns
 
-*Slides: DCN_lect5 (Resiliency: circuit breaker, timeout, retry, bulkhead); DCN_lect6 (transactions).*
-
 The two patterns protect against **different dependencies failing in different ways**: 3.1 against the message broker being down while we change data, 3.2 against another group's HTTP service being down or slow during a request.
 
-**Where we cause the failures.** Stopping a container of the shared deployment would break every group's demo, so the failures are caused on Group 4's integrated compose (section 5.3): the same images of every group, on one machine. The scripts `scenarios/run.sh broker-down` and `scenarios/run.sh events-down` stop the container, show the behaviour, and start it again.
+**Where we cause the failures.** Stopping a container of the shared deployment would break every group's service, so the failures are caused on Group 4's integrated compose (section 5.3): the same images of every group, on one machine. The scripts `scenarios/run.sh broker-down` and `scenarios/run.sh events-down` stop the container, show the behaviour, and start it again.
 
 ## 3.1 Transactional outbox against the broker being down
 
@@ -479,11 +433,11 @@ The two patterns protect against **different dependencies failing in different w
 
 **Where.** [`outbox.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/outbox/outbox.module.ts) (relay), `shared/outbox.ts` in each service (writing in the transaction), the `outbox_message` table in each schema, [`messaging.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/messaging.module.ts) (`BrokerReadinessCheck`, non-critical; reconnection).
 
-**Why this pattern and these settings.** The alternative, publishing straight after saving, either loses the message when the broker is down (the change is saved, the saga never continues) or fails the user's request. Distributed transactions across the database and the broker are not available and are what the saga avoids (DCN_lect6). 500 ms keeps the saga fast for the user who is polling the reservation; 50 rows per batch keeps each transaction short. `FOR UPDATE SKIP LOCKED` lets several instances share the outbox without sending a message twice; if a crash still causes a duplicate, the consumer recognises the message id.
+**Why this pattern and these settings.** The alternative, publishing straight after saving, either loses the message when the broker is down (the change is saved, the saga never continues) or fails the user's request. Distributed transactions across the database and the broker are not available and are what the saga avoids. 500 ms keeps the saga fast for the user who is polling the reservation; 50 rows per batch keeps each transaction short. `FOR UPDATE SKIP LOCKED` lets several instances share the outbox without sending a message twice; if a crash still causes a duplicate, the consumer recognises the message id.
 
 **Related.** A message whose handler keeps failing is retried 3 times, then moved to its dead-letter queue (`<queue>.dlq`), so it does not block the queue (section 1.4).
 
-**Demo (step e).** `scenarios/run.sh broker-down`:
+**How to verify.** `scenarios/run.sh broker-down`:
 
 1. the broker container stops;
 2. the client reserves → `201`; Ticketing's outbox shows `ReservationCreated waiting`;
@@ -506,7 +460,7 @@ The two patterns protect against **different dependencies failing in different w
 
 **Why these settings.** 2 s is far above a normal lookup and short enough for a user to wait through three attempts (about 7 s in the worst case). Three attempts absorb a restart or a lost packet without multiplying load on a dependency that is really down; jitter avoids every caller retrying at the same instant. Without the breaker, every request during an outage would still wait for the retries and keep hammering the failing service; 5 failures in a row is unlikely by chance, and 30 s is about the time a container takes to restart.
 
-**Demo (step e).** `scenarios/run.sh events-down`:
+**How to verify.** `scenarios/run.sh events-down`:
 
 1. Group 2's Events container stops;
 2. a client buys a ticket for a known event: reserve, pay, tickets issued, as if nothing happened;
@@ -516,8 +470,6 @@ The two patterns protect against **different dependencies failing in different w
 ---
 
 # 4. Observability patterns
-
-*Slides: DCN_lect5 (Observability: health check API, log aggregation, distributed tracing, application metrics); Lecture 9 (Prometheus and Grafana).*
 
 ## 4.1 Application metrics and dashboards
 
@@ -531,11 +483,9 @@ The two patterns protect against **different dependencies failing in different w
 - **Dashboard.** Grafana loads the dashboard at start-up from the repository ([`services.json`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/observability/grafana/provisioning/dashboards/services.json)): one series per service for requests per second, error ratio (4xx and 5xx) and p95 latency, plus errors per second by route and status (to see which route fails), event-loop lag and memory. Every series carries a `service` label added by the metrics module.
 - **Why Prometheus and Grafana.** They are the class defaults; pull-based scraping needs no agent in the services, and both run locally in compose at no cost.
 
-**Demo (step f).** Grafana of the deployed system open through the SSH tunnel (`demo-grafana`), last 15 minutes, refresh 5 s. Run `scenarios/run.sh access` and `scenarios/run.sh payment-problems` against it (`DEMO_TARGET=aws`): they send successful requests and failing ones (401, 402, 403, 409, 422). The request rate, the error ratio and the errors per route rise for each service.
-
 ## 4.2 Log aggregation with a correlation id
 
-**Pattern.** Log aggregation (DCN_lect5), with a correlation id carried across services and messages.
+**Pattern.** Log aggregation, with a correlation id carried across services and messages.
 
 **Question it answers for an operator:** *"This request failed or never completed. Which services did it go through, and where did it fail?"*
 
@@ -543,9 +493,9 @@ The two patterns protect against **different dependencies failing in different w
 
 - Logs are **structured JSON** (pino), one line per event, with `service`, `level`, `msg` and the context fields ([`logging.module.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/logging.module.ts)).
 - Each request has a **correlation id**: the `X-Correlation-Id` header if the caller sent one, otherwise a new UUID. It is returned in the response, written on every log line of the request ([`correlation-id.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/correlation-id.ts), [`request-correlation-id.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/request-correlation-id.ts)), **stored in the outbox row** and sent as a header on every message, so the consumer logs the same id and passes it on to the messages it publishes.
-- **Aggregation.** Every warning and error is also published to Group 4's `system.logs` exchange, with routing key `g3.<service>.<level>` and the `LogRecord` message agreed with Group 4 (`group`, `service`, `level`, `correlationId`, and the request's method, path, status and duration) ([`log-shipping.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/log-shipping.ts), [`messaging.service.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/messaging.service.ts)). Group 4's Users service reads the logs of every group from that exchange and keeps them for 7 days; an admin finds every record of one request with `GET /admin/audit?category=log&q=<correlation id>`, or on the *System logs* tab of Group 4's admin page ([Group 4's broker README](https://github.com/FEUP-DevOps-26-27/group4/blob/main/dcn_architecture/local-broker/README.md#log-records-systemlogs)). We send only warnings and errors, not one record per request, because that is Group 4's rule: the shared queue has a size limit. Locally, `docker compose logs` gathers both services.
+- **Aggregation.** Every warning and error is also published to Group 4's `system.logs` exchange, with routing key `g3.<service>.<level>` and the `LogRecord` message agreed with Group 4 (`group`, `service`, `level`, `correlationId`, and the request's method, path, status and duration) ([`log-shipping.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/logging/log-shipping.ts), [`messaging.service.ts`](https://github.com/FEUP-DevOps-26-27/group3/blob/main/services/libs/common/src/messaging/messaging.service.ts)). Group 4's Users service reads the logs of every group from that exchange and keeps them for 7 days; an admin finds every record of one request with `GET /admin/audit?category=log&q=<correlation id>`, or on the *System logs* tab of Group 4's admin page. We send only warnings and errors, not one record per request, because that is Group 4's rule: the shared queue has a size limit. Locally, `docker compose logs` gathers both services.
 
-**Demo (step f).** `scenarios/run.sh trace`, on Group 4's integrated compose:
+**How to verify.** `scenarios/run.sh trace`, on Group 4's integrated compose:
 
 1. a purchase with `X-Correlation-Id: demo-<uuid>`: the logs of the Gateway, Ticketing and Billing, filtered by that id, show every step, and both outboxes show the messages sent because of it (`PaymentAuthorised` from Billing, `TicketsIssued` from Ticketing);
 2. a request that fails: with Group 2's Events stopped, a reservation for an unknown event answers `422` to the client, and the same id in the logs shows `Upstream call failed` towards Events. The operator learns that Group 2 caused it, which the client's answer alone does not say;
@@ -556,8 +506,6 @@ The two patterns protect against **different dependencies failing in different w
 ---
 
 # 5. Integration
-
-*Slides: DCN_lect5 (API Gateway); Lecture 10 (deployment).*
 
 ## 5.1 End-to-end scenario
 
@@ -583,11 +531,7 @@ The script checks every answer and stops at the first one it did not expect.
 - **Users (G4).** Tokens are issued by Group 4's Users service and verified by us (section 1.5).
 - **Broker (G4).** Our services connect to Group 4's RabbitMQ (Amazon MQ, `amqps`) with their own users `g3-ticketing` and `g3-billing`, which may only publish to our exchanges and `system.logs` and create queues starting with our prefixes.
 
-**Demo.** Every scenario sends its requests through the Gateway with tokens from the Users service. A single call: `curl -H "Authorization: Bearer $TOKEN" https://lo3ybtubmd.execute-api.eu-north-1.amazonaws.com/tickets/me` → `200`; without the token, the Gateway itself answers `401`.
-
 ## 5.3 Integrated deployment
-
-*Slides: Aula 6 (Compose); Lecture 10 (deployment).*
 
 The integrated system starts from two shared configurations:
 
@@ -607,14 +551,14 @@ The integrated system starts from two shared configurations:
 - **A capture that keeps failing is not retried later.** If the payment provider refuses the capture after `TicketsIssued`, the message is retried 3 times and then dead-lettered: the tickets stay valid and the payment stays authorised until someone looks at the dead-letter queue.
 - **A completed event leaves open holds.** `EventCompleted` expires the valid tickets but leaves held reservations to their normal 10-minute expiry.
 - **Group 2 messages out of order.** If `EventCancelled` or `EventPostponed` arrives before `EventPublished` for the same event, it is logged and dropped, because there is no copy to change yet.
-- **End-to-end tests replace the RabbitMQ and Prometheus libraries with test doubles** (CI still starts RabbitMQ); the broker is exercised in the demo and in production, not in the end-to-end tests.
+- **End-to-end tests replace the RabbitMQ and Prometheus libraries with test doubles** (CI still starts RabbitMQ); the broker is exercised by the scenario scripts and in production, not in the end-to-end tests.
 
 ---
 
 # References
 
 - Richardson, C. (2018). *Microservices Patterns*. Manning.
-- Class slides: DCN_lect3 (designing a microservice architecture), DCN_lect3b_OpenAPI, DCN_lect4 (inter-service communication), DCN_lect5 (integrating services: API Gateway, resiliency, observability, security), DCN_lect6 (data management), Aula 5 (APIs and secrets), Aula 6 (Docker), Aula 8 (messaging, consumer groups).
+- Class slides: DCN_lect3 (designing a microservice architecture), DCN_lect3b_OpenAPI, DCN_lect4 (inter-service communication), DCN_lect5 (integrating services: API Gateway, resiliency, observability, security), DCN_lect6 (data management), Aula 5 (APIs and secrets), Aula 6 (Docker), Aula 8 (messaging, consumer groups), Lecture 9 (CI with GitHub Actions; Prometheus and Grafana), Lecture 10 (deployment).
 - Group 3, Delivery 1 report: `Delivery 1/G3-Tickets-and-Billing.md`.
 - Group 4, integration guide for the Gateway, Users and broker (12 December 2026).
 - RFC 9457, Problem Details for HTTP APIs.
